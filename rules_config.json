@@ -1,7 +1,7 @@
 {
-    "version": "3.0.0-RealTime",
+    "version": "4.0.0-UAS",
     "institution": "Universitas Lembah Dempo",
-    "last_updated": "2026-12-15 01:38:18",
+    "last_updated": "2026-12-23 07:27:09",
     "bobot_khusus": {
         "aktif_dtsen": 100,
         "no_kip": 100,
@@ -25,5 +25,121 @@
         "sangat_layak_min": 0.75,
         "layak_min": 0.55,
         "dipertimbangkan_min": 0.4
+    },
+    "jarak_pusat_kota": {
+        "column": "Jarak Pusat Kota (KM)",
+        "min_km": 1,
+        "max_km": 60,
+        "bands": [
+            {
+                "min": 30,
+                "max": 60,
+                "min_inclusive": false,
+                "max_inclusive": true,
+                "priority": "P1",
+                "points": 30
+            },
+            {
+                "min": 20,
+                "max": 30,
+                "min_inclusive": false,
+                "max_inclusive": true,
+                "priority": "P2",
+                "points": 25
+            },
+            {
+                "min": 10,
+                "max": 20,
+                "min_inclusive": false,
+                "max_inclusive": true,
+                "priority": "P3",
+                "points": 20
+            },
+            {
+                "min": 5,
+                "max": 10,
+                "min_inclusive": true,
+                "max_inclusive": true,
+                "priority": "P4",
+                "points": 15
+            },
+            {
+                "min": 1,
+                "max": 5,
+                "min_inclusive": true,
+                "max_inclusive": false,
+                "priority": "P5",
+                "points": 10
+            }
+        ]
+    },
+    "fuzzy_engine": {
+        "universe_min": 0.0,
+        "universe_max": 100.0,
+        "resolution": 1001,
+        "input_sets": {
+            "rendah": {
+                "type": "trapezoid",
+                "params": [
+                    0,
+                    0,
+                    20,
+                    45
+                ]
+            },
+            "sedang": {
+                "type": "triangle",
+                "params": [
+                    25,
+                    50,
+                    75
+                ]
+            },
+            "tinggi": {
+                "type": "trapezoid",
+                "params": [
+                    55,
+                    80,
+                    100,
+                    100
+                ]
+            }
+        },
+        "output_sets": {
+            "kurang_layak": {
+                "type": "trapezoid",
+                "params": [
+                    0,
+                    0,
+                    20,
+                    45
+                ]
+            },
+            "dipertimbangkan": {
+                "type": "triangle",
+                "params": [
+                    25,
+                    50,
+                    75
+                ]
+            },
+            "layak": {
+                "type": "triangle",
+                "params": [
+                    50,
+                    72,
+                    90
+                ]
+            },
+            "sangat_layak": {
+                "type": "trapezoid",
+                "params": [
+                    75,
+                    90,
+                    100,
+                    100
+                ]
+            }
+        }
     }
 }

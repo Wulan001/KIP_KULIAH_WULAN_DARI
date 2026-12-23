@@ -912,7 +912,7 @@ elif selected_portal == "📋 Portal Operator Seleksi":
         "Verifikasi Berkas",
         "Import Data Excel",
         "Daftar Calon Penerima",
-        "Simulasi What-If Analysis""
+        "Simulasi What-If Analysis"
     ])
 
     with tab_op1:

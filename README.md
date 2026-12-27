@@ -1,17 +1,20 @@
-# SPK KIP Kuliah FDSS
+# SPK KIP Kuliah - FDSS
+
 Universitas Lembah Dempo
 
-## Menjalankan aplikasi
+## Deskripsi
 
-1. Install library:
+Aplikasi Sistem Pendukung Keputusan KIP Kuliah
+menggunakan pendekatan Fuzzy Decision Support System.
 
-   pip install -r requirements.txt
+## Portal
 
-2. Jalankan aplikasi:
+1. Portal Publik
+2. Portal Pendaftar
+3. Portal Operator
+4. Portal Administrator
 
-   streamlit run app.py
-
-## File utama
+## File Aplikasi
 
 - app.py
 - fdss_engine.py
@@ -20,14 +23,47 @@ Universitas Lembah Dempo
 
 ## Database
 
-Aplikasi menggunakan SQLite.
+Database menggunakan database Tahap 5 yang sudah tersedia.
 
-File database lokal:
-data_kip_persisten.db
+Lokasi database saat generator dijalankan:
 
-Atur lokasi database melalui environment variable:
-KIP_DB_PATH
+`/content/drive/MyDrive/KIP-Kuliah/OUTPUT PENELITIAN/04_GITHUB_STREAMLIT_DEPLOY/data_kip_persisten.db`
 
-Jangan unggah database yang berisi data pribadi ke repositori publik.
+Aplikasi tidak membuat database baru dan tidak menghapus
+data atau trigger yang sudah tersedia.
 
-Penyimpanan lokal Streamlit Cloud tidak dijamin permanen.
+## Menjalankan Aplikasi
+
+Instal dependensi:
+
+```bash
+pip install -r requirements.txt
+```
+
+Atur lokasi database:
+
+Linux:
+
+```bash
+export KIP_DB_PATH="/lokasi/database/data_kip_persisten.db"
+```
+
+Windows PowerShell:
+
+```powershell
+$env:KIP_DB_PATH="C:\lokasi\database\data_kip_persisten.db"
+```
+
+Jalankan:
+
+```bash
+streamlit run app.py
+```
+
+## Catatan Keamanan
+
+- Jangan mengunggah database yang berisi NIK atau data pribadi ke repositori publik.
+- Gunakan penyimpanan database persisten untuk deployment.
+- Jangan menghapus trigger pengaman Tahap 5.
+- Pastikan autentikasi kompatibel dengan format hash pada tabel users.
+- Evaluasi resmi tetap menggunakan hasil Tahap 4 yang tersimpan.

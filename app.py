@@ -377,11 +377,23 @@ if selected_portal == "🌐 Publikasi Umum & Analitik Data":
                     """)
 
             with c_g2:
+                df_desil_plot = (
+                    df_viz_full["desil_dtsen"]
+                    .value_counts()
+                    .reset_index(name="jumlah")
+                )
+
                 fig_desil = px.bar(
-                    df_viz_full["desil_dtsen"].value_counts().reset_index(),
-                    x="desil_dtsen", y="count", color="desil_dtsen", text_auto=True,
+                    df_desil_plot,
+                    x="desil_dtsen",
+                    y="jumlah",
+                    color="desil_dtsen",
+                    text_auto=True,
                     title="2. Sebaran Pendaftar Berdasarkan Kategori Desil DTSEN",
-                    labels={"desil_dtsen": "Kategori Desil", "count": "Jumlah Mahasiswa"},
+                    labels={
+                        "desil_dtsen": "Kategori Desil",
+                        "jumlah": "Jumlah Mahasiswa"
+                    },
                     color_discrete_sequence=px.colors.sequential.Viridis
                 )
                 fig_desil.update_layout(showlegend=False)
@@ -762,11 +774,13 @@ elif selected_portal == "🎓 Portal Calon Pendaftar KIP":
                 st.success(f"🎉 SELAMAT! Anda telah ditetapkan dalam SK Final Nomor **{df_sk_me.iloc[0]['nomor_sk']}** sebagai Penerima KIP Kuliah Universitas Lembah Dempo.")
 
 
+
 # ==============================================================================
 # PORTAL 4: KHUSUS OPERATOR SELEKSI
 # ==============================================================================
 elif selected_portal == "📋 Portal Operator Seleksi":
     st.subheader("📋 Portal Operator Verifikasi & Seleksi KIP Kuliah")
+
     tab_op1, tab_op2, tab_op3 = st.tabs([
         "✅ Verifikasi Berkas & Nominasi Calon Penerima",
         "📂 Import Massal Data Pendaftar (Excel)",
@@ -775,58 +789,129 @@ elif selected_portal == "📋 Portal Operator Seleksi":
 
     with tab_op1:
         conn = get_db_connection()
+
         df_all_op = pd.read_sql_query("""
-            SELECT p.no_pendaftaran, p.nama_siswa, p.asal_sekolah, p.prodi, p.desil_dtsen,
-                   p.status_verifikasi, e.skor_pakar, e.indeks_fuzzy, e.kategori_keputusan, e.flag_gugur
+            SELECT p.no_pendaftaran, p.nama_siswa, p.asal_sekolah,
+                   p.prodi, p.desil_dtsen, p.status_verifikasi,
+                   e.skor_pakar, e.indeks_fuzzy,
+                   e.kategori_keputusan, e.flag_gugur
             FROM calon_pendaftar p
-            LEFT JOIN hasil_evaluasi_fdss e ON p.no_pendaftaran = e.no_pendaftaran
+            LEFT JOIN hasil_evaluasi_fdss e
+                ON p.no_pendaftaran = e.no_pendaftaran
             ORDER BY
-            e.flag_gugur ASC,
-            e.indeks_fuzzy DESC,
-            e.skor_pakar DESC,
-            p.no_pendaftaran ASC
+                e.flag_gugur ASC,
+                e.indeks_fuzzy DESC,
+                e.skor_pakar DESC,
+                p.no_pendaftaran ASC
         """, conn)
+
         conn.close()
 
-        st.dataframe(df_all_op, use_container_width=True, hide_index=True)
+        st.dataframe(
+            df_all_op,
+            use_container_width=True,
+            hide_index=True
+        )
 
         if not df_all_op.empty:
             st.markdown("#### Form Verifikasi & Nominasi Kandidat")
-            c_op1, c_op2, c_op3 = st.columns([1.2, 1, 1.5])
-            with c_op1:
-                pilih_id = st.selectbox("Pilih Nomor Pendaftaran:", df_all_op["no_pendaftaran"].tolist())
-            with c_op2:
-                status_v = st.selectbox("Keputusan Verifikasi:", ["Terverifikasi", "Berkas Tidak Valid", "Menunggu Verifikasi"])
-            with c_op3:
-                catatan_v = st.text_input("Catatan Verifikasi Lapangan/Berkas:", value="Dokumen fisik & DTSEN sesuai")
 
-            if st.button("💾 Simpan Verifikasi & Masukkan ke Calon Penerima", use_container_width=True):
-                row_sel = df_all_op[df_all_op["no_pendaftaran"] == pilih_id].iloc[0]
+            c_op1, c_op2, c_op3 = st.columns([1.2, 1, 1.5])
+
+            with c_op1:
+                pilih_id = st.selectbox(
+                    "Pilih Nomor Pendaftaran:",
+                    df_all_op["no_pendaftaran"].tolist()
+                )
+
+            with c_op2:
+                status_v = st.selectbox(
+                    "Keputusan Verifikasi:",
+                    [
+                        "Terverifikasi",
+                        "Berkas Tidak Valid",
+                        "Menunggu Verifikasi"
+                    ]
+                )
+
+            with c_op3:
+                catatan_v = st.text_input(
+                    "Catatan Verifikasi Lapangan/Berkas:",
+                    value="Dokumen fisik & DTSEN sesuai"
+                )
+
+            if st.button(
+                "💾 Simpan Verifikasi & Masukkan ke Calon Penerima",
+                use_container_width=True
+            ):
+                row_sel = df_all_op[
+                    df_all_op["no_pendaftaran"] == pilih_id
+                ].iloc[0]
+
                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 conn = get_db_connection()
-                conn.execute("UPDATE calon_pendaftar SET status_verifikasi = ?, catatan_operator = ?, updated_at = ? WHERE no_pendaftaran = ?",
-                             (status_v, catatan_v, now_str, pilih_id))
 
-                if status_v == "Terverifikasi" and row_sel["flag_gugur"] == 0:
+                conn.execute("""
+                    UPDATE calon_pendaftar
+                    SET status_verifikasi = ?,
+                        catatan_operator = ?,
+                        updated_at = ?
+                    WHERE no_pendaftaran = ?
+                """, (
+                    status_v,
+                    catatan_v,
+                    now_str,
+                    pilih_id
+                ))
+
+                if (
+                    status_v == "Terverifikasi"
+                    and pd.notna(row_sel["flag_gugur"])
+                    and row_sel["flag_gugur"] == 0
+                ):
                     conn.execute("""
                         INSERT OR REPLACE INTO calon_penerima (
-                            no_pendaftaran, nama_siswa, prodi, indeks_fuzzy, peringkat_prodi,
-                            diverifikasi_oleh, tanggal_nominasi, status_rekomendasi
+                            no_pendaftaran, nama_siswa, prodi, indeks_fuzzy,
+                            peringkat_prodi, diverifikasi_oleh,
+                            tanggal_nominasi, status_rekomendasi
                         ) VALUES (?, ?, ?, ?, 1, ?, ?, 'Direkomendasikan')
-                    """, (pilih_id, row_sel["nama_siswa"], row_sel["prodi"], float(row_sel["indeks_fuzzy"]), st.session_state.username, now_str))
+                    """, (
+                        pilih_id,
+                        row_sel["nama_siswa"],
+                        row_sel["prodi"],
+                        float(row_sel["indeks_fuzzy"]),
+                        st.session_state.username,
+                        now_str
+                    ))
+
                 else:
-                    conn.execute("DELETE FROM calon_penerima WHERE no_pendaftaran = ?", (pilih_id,))
+                    conn.execute(
+                        "DELETE FROM calon_penerima WHERE no_pendaftaran = ?",
+                        (pilih_id,)
+                    )
 
                 conn.commit()
                 conn.close()
-                st.success(f"Status verifikasi untuk {pilih_id} berhasil diperbarui secara real-time!")
+
+                st.success(
+                    f"Status verifikasi untuk {pilih_id} "
+                    "berhasil diperbarui secara real-time!"
+                )
+
                 st.rerun()
 
     with tab_op2:
-        up_file = st.file_uploader("Unggah File Excel Pendaftar (.xlsx)", type=["xlsx"])
-          if up_file and st.button("🚀 Proses & Simpan Massal ke Database"):
+        up_file = st.file_uploader(
+            "Unggah File Excel Pendaftar (.xlsx)",
+            type=["xlsx"]
+        )
+
+        if up_file and st.button(
+            "🚀 Proses & Simpan Massal ke Database"
+        ):
             df_u = pd.read_excel(up_file)
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
             conn = get_db_connection()
             cur = conn.cursor()
 
@@ -834,25 +919,58 @@ elif selected_portal == "📋 Portal Operator Seleksi":
             base_idx = cur.fetchone()[0]
 
             for i, r in df_u.iterrows():
-                no_p = str(r.get("No_Pendaftaran", f"KIP2026-{str(base_idx + i + 1).zfill(4)}"))
+                no_p = str(
+                    r.get(
+                        "No_Pendaftaran",
+                        f"KIP2026-{str(base_idx + i + 1).zfill(4)}"
+                    )
+                )
+
                 res = evaluate_applicant(r, cfg)
-                col_b = "Luas Bangunan" if "Luas Bangunan" in r else "Sumber Bangunan"
+
+                col_b = (
+                    "Luas Bangunan"
+                    if "Luas Bangunan" in r
+                    else "Sumber Bangunan"
+                )
 
                 cur.execute("""
                     INSERT OR REPLACE INTO calon_pendaftar (
-                        no_pendaftaran, nik, nama_siswa, asal_sekolah, prodi, aktif_dtsen, desil_dtsen,
-                        no_kip, no_kks, pekerjaan_ayah, pekerjaan_ibu, penghasilan_ayah, penghasilan_ibu,
-                        kepemilikan_rumah, sumber_listrik, luas_tanah, luas_bangunan, sumber_air, mck,
-                        prestasi_siswa, jumlah_tanggungan, status_verifikasi, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Verifikasi', ?)
+                        no_pendaftaran, nik, nama_siswa, asal_sekolah,
+                        prodi, aktif_dtsen, desil_dtsen, no_kip, no_kks,
+                        pekerjaan_ayah, pekerjaan_ibu, penghasilan_ayah,
+                        penghasilan_ibu, kepemilikan_rumah, sumber_listrik,
+                        luas_tanah, luas_bangunan, sumber_air, mck,
+                        prestasi_siswa, jumlah_tanggungan,
+                        status_verifikasi, updated_at
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        'Menunggu Verifikasi', ?
+                    )
                 """, (
-                    no_p, str(r.get("NIK", "-")), str(r.get("Nama Siswa", "-")), str(r.get("Asal Sekolah", "-")),
-                    str(r.get("Pilihan Prodi 1", "-")), str(r.get("Aktif DTSEN", "-")), str(r.get("Desil DTSEN", "-")),
-                    str(r.get("No. KIP", "-")), str(r.get("No. KKS", "-")), str(r.get("Pekerjaan Ayah", "-")),
-                    str(r.get("Pekerjaan Ibu", "-")), str(r.get("Penghasilan Ayah", "-")), str(r.get("Penghasilan Ibu", "-")),
-                    str(r.get("Kepemilikan Rumah", "-")), str(r.get("Sumber Listrik", "-")), str(r.get("Luas Tanah", "-")),
-                    str(r.get(col_b, "-")), str(r.get("Sumber Air", "-")), str(r.get("MCK", "-")),
-                    str(r.get("Prestasi Siswa", "-")), str(r.get("Jumlah Tanggungan", "-")), now_str
+                    no_p,
+                    str(r.get("NIK", "-")),
+                    str(r.get("Nama Siswa", "-")),
+                    str(r.get("Asal Sekolah", "-")),
+                    str(r.get("Pilihan Prodi 1", "-")),
+                    str(r.get("Aktif DTSEN", "-")),
+                    str(r.get("Desil DTSEN", "-")),
+                    str(r.get("No. KIP", "-")),
+                    str(r.get("No. KKS", "-")),
+                    str(r.get("Pekerjaan Ayah", "-")),
+                    str(r.get("Pekerjaan Ibu", "-")),
+                    str(r.get("Penghasilan Ayah", "-")),
+                    str(r.get("Penghasilan Ibu", "-")),
+                    str(r.get("Kepemilikan Rumah", "-")),
+                    str(r.get("Sumber Listrik", "-")),
+                    str(r.get("Luas Tanah", "-")),
+                    str(r.get(col_b, "-")),
+                    str(r.get("Sumber Air", "-")),
+                    str(r.get("MCK", "-")),
+                    str(r.get("Prestasi Siswa", "-")),
+                    str(r.get("Jumlah Tanggungan", "-")),
+                    now_str
                 ))
 
                 cur.execute("""
@@ -897,23 +1015,52 @@ elif selected_portal == "📋 Portal Operator Seleksi":
             conn.commit()
             conn.close()
 
-            st.success(f"Berhasil memproses {len(df_u)} pendaftar baru secara real-time!")
+            st.success(
+                f"Berhasil memproses {len(df_u)} pendaftar baru "
+                "secara real-time!"
+            )
+
             st.rerun()
 
     with tab_op3:
         conn = get_db_connection()
-        df_nom = pd.read_sql_query("SELECT * FROM calon_penerima ORDER BY indeks_fuzzy DESC", conn)
+
+        df_nom = pd.read_sql_query(
+            "SELECT * FROM calon_penerima ORDER BY indeks_fuzzy DESC",
+            conn
+        )
+
         conn.close()
-        st.dataframe(df_nom, use_container_width=True, hide_index=True)
+
+        st.dataframe(
+            df_nom,
+            use_container_width=True,
+            hide_index=True
+        )
 
         if not df_nom.empty:
             fig_rank = px.bar(
-                df_nom.head(20), x="indeks_fuzzy", y="nama_siswa", color="prodi", orientation="h",
+                df_nom.head(20),
+                x="indeks_fuzzy",
+                y="nama_siswa",
+                color="prodi",
+                orientation="h",
                 title="Top 20 Peringkat Kandidat Terverifikasi Berdasarkan Indeks Fuzzy",
-                labels={"indeks_fuzzy": "Indeks Kelayakan Fuzzy", "nama_siswa": "Nama Kandidat"}
+                labels={
+                    "indeks_fuzzy": "Indeks Kelayakan Fuzzy",
+                    "nama_siswa": "Nama Kandidat"
+                }
             )
-            fig_rank.update_layout(yaxis=dict(autorange="reversed"), height=480)
-            st.plotly_chart(fig_rank, use_container_width=True)
+
+            fig_rank.update_layout(
+                yaxis=dict(autorange="reversed"),
+                height=480
+            )
+
+            st.plotly_chart(
+                fig_rank,
+                use_container_width=True
+            )
 
 
 # ==============================================================================
@@ -928,45 +1075,112 @@ elif selected_portal == "🛡️ Portal Administrator":
         "🛡️ Safe-Update & Backup Database"
     ])
 
+    
     with tab_adm1:
         st.markdown("#### Penetapan Resmi Penerima KIP Kuliah Berdasarkan Kuota")
+
         conn = get_db_connection()
+
         df_kandidat_siap = pd.read_sql_query("""
-            SELECT c.no_pendaftaran, c.nama_siswa, p.asal_sekolah, c.prodi, c.indeks_fuzzy
+            SELECT
+                c.no_pendaftaran,
+                c.nama_siswa,
+                p.asal_sekolah,
+                c.prodi,
+                c.indeks_fuzzy
             FROM calon_penerima c
-            JOIN calon_pendaftar p ON c.no_pendaftaran = p.no_pendaftaran
+            JOIN calon_pendaftar p
+                ON c.no_pendaftaran = p.no_pendaftaran
             ORDER BY c.indeks_fuzzy DESC
         """, conn)
+
         conn.close()
 
         c_sk1, c_sk2 = st.columns(2)
-        with c_sk1:
-            nomor_sk_input = st.text_input("Nomor Surat Keputusan (SK) Rektor:", value="SK/042/UNIVED-KIP/2026")
-        with c_sk2:
-            kuota_input = st.number_input("Jumlah Kuota Penerima Ditetapkan:", min_value=1, max_value=500, value=min(10, max(1, len(df_kandidat_siap))))
 
-        if st.button("🏅 Tetapkan & Publikasikan Hasil Final ke Portal Umum", use_container_width=True):
+        with c_sk1:
+            nomor_sk_input = st.text_input(
+                "Nomor Surat Keputusan (SK) Rektor:",
+                value="SK/042/UNIVED-KIP/2026"
+            )
+
+        with c_sk2:
+            kuota_input = st.number_input(
+                "Jumlah Kuota Penerima Ditetapkan:",
+                min_value=1,
+                max_value=500,
+                value=min(10, max(1, len(df_kandidat_siap)))
+            )
+
+        if st.button(
+            "🏅 Tetapkan & Publikasikan Hasil Final ke Portal Umum",
+            use_container_width=True
+        ):
             if df_kandidat_siap.empty:
-                st.warning("Belum ada calon penerima yang diverifikasi oleh Operator.")
+                st.warning(
+                    "Belum ada calon penerima yang diverifikasi oleh Operator."
+                )
+
+            elif not nomor_sk_input.strip():
+                st.warning("Nomor Surat Keputusan (SK) wajib diisi.")
+
             else:
                 terpilih = df_kandidat_siap.head(int(kuota_input))
+
                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
                 conn = get_db_connection()
-                conn.execute(
-                    "DELETE FROM penetapan_final WHERE nomor_sk = ?",
-                    (nomor_sk_input,)
-                )
-                for _, r in terpilih.iterrows():
-                    conn.execute("""
-                        INSERT INTO penetapan_final (
-                            nomor_sk, no_pendaftaran, nama_siswa, asal_sekolah, prodi,
-                            indeks_fuzzy, status_penetapan, ditetapkan_oleh, tanggal_penetapan
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'DITETAPKAN SEBAGAI PENERIMA KIP KULIAH', ?, ?)
-                    """, (nomor_sk_input, r["no_pendaftaran"], r["nama_siswa"], r["asal_sekolah"], r["prodi"], float(r["indeks_fuzzy"]), st.session_state.username, now_str))
-                conn.commit()
-                conn.close()
-                st.success(f"Sebanyak {len(terpilih)} mahasiswa resmi ditetapkan dalam {nomor_sk_input} secara real-time!")
+
+                try:
+                    conn.execute(
+                        "DELETE FROM penetapan_final WHERE nomor_sk = ?",
+                        (nomor_sk_input.strip(),)
+                    )
+
+                    for _, r in terpilih.iterrows():
+                        conn.execute("""
+                            INSERT OR REPLACE INTO penetapan_final (
+                                nomor_sk,
+                                no_pendaftaran,
+                                nama_siswa,
+                                asal_sekolah,
+                                prodi,
+                                indeks_fuzzy,
+                                status_penetapan,
+                                ditetapkan_oleh,
+                                tanggal_penetapan
+                            ) VALUES (
+                                ?, ?, ?, ?, ?, ?,
+                                'DITETAPKAN SEBAGAI PENERIMA KIP KULIAH',
+                                ?, ?
+                            )
+                        """, (
+                            nomor_sk_input.strip(),
+                            r["no_pendaftaran"],
+                            r["nama_siswa"],
+                            r["asal_sekolah"],
+                            r["prodi"],
+                            float(r["indeks_fuzzy"]),
+                            st.session_state.username,
+                            now_str
+                        ))
+
+                    conn.commit()
+
+                    st.success(
+                        f"Sebanyak {len(terpilih)} mahasiswa resmi "
+                        f"ditetapkan dalam {nomor_sk_input} secara real-time!"
+                    )
+
+                except Exception as e:
+                    conn.rollback()
+                    st.error(f"Gagal menyimpan penetapan final: {e}")
+
+                finally:
+                    conn.close()
+
                 st.rerun()
+
 
     with tab_adm2:
         conn = get_db_connection()

@@ -1,8 +1,13 @@
 {
-    "version": "4.0.0-UAS",
-    "institution": "Universitas Lembah Dempo",
-    "project": "Sistem Pendukung Keputusan KIP Kuliah",
-    "last_updated": "2026-12-28 03:51:42",
+    "identitas_sistem": {
+        "nama_sistem": "FDSS KIP-Kuliah",
+        "institusi": "Universitas Lembah Dempo",
+        "versi": "4.1.0-UAS-FDSS",
+        "mata_kuliah": "Sistem Pendukung Keputusan",
+        "jenis_sistem": "Fuzzy Decision Support System",
+        "tanggal_pembuatan": "2026-12-28 15:12:42",
+        "terakhir_diperbarui": "2026-12-28 15:12:42"
+    },
     "bobot_khusus": {
         "aktif_dtsen": 100,
         "no_kip": 100,
@@ -22,246 +27,339 @@
         "P5": 10,
         "P6": 5
     },
-    "fuzzy_membership": {
-        "kurang_layak_min": 0.0,
-        "dipertimbangkan_min": 0.4,
-        "layak_min": 0.55,
-        "sangat_layak_min": 0.75
-    },
-    "jarak_pusat_kota": {
-        "column": "Jarak Pusat Kota (KM)",
-        "min_km": 1,
-        "max_km": 60,
-        "unit": "KM",
-        "bands": [
-            {
+    "kriteria_jarak": {
+        "nama": "Jarak Pusat Kota (KM)",
+        "satuan": "KM",
+        "nilai_minimum": 1,
+        "nilai_maksimum": 60,
+        "jenis_kriteria": "Benefit",
+        "aturan": {
+            "P1": {
+                "keterangan": "Lebih dari 30 KM sampai 60 KM",
                 "min": 30,
                 "max": 60,
-                "min_inclusive": false,
-                "max_inclusive": true,
-                "priority": "P1"
+                "min_eksklusif": true,
+                "skor": 30
             },
-            {
+            "P2": {
+                "keterangan": "Lebih dari 20 KM sampai 30 KM",
                 "min": 20,
                 "max": 30,
-                "min_inclusive": false,
-                "max_inclusive": true,
-                "priority": "P2"
+                "min_eksklusif": true,
+                "skor": 25
             },
-            {
+            "P3": {
+                "keterangan": "Lebih dari 10 KM sampai 20 KM",
                 "min": 10,
                 "max": 20,
-                "min_inclusive": false,
-                "max_inclusive": true,
-                "priority": "P3"
+                "min_eksklusif": true,
+                "skor": 20
             },
-            {
+            "P4": {
+                "keterangan": "5 KM sampai 10 KM",
                 "min": 5,
                 "max": 10,
-                "min_inclusive": true,
-                "max_inclusive": true,
-                "priority": "P4"
+                "min_eksklusif": false,
+                "skor": 15
             },
-            {
-                "min": 1,
+            "P5": {
+                "keterangan": "Lebih dari 0 KM sampai kurang dari 5 KM",
+                "min": 0,
                 "max": 5,
-                "min_inclusive": true,
-                "max_inclusive": false,
-                "priority": "P5"
+                "min_eksklusif": true,
+                "max_eksklusif": true,
+                "skor": 10
             }
+        }
+    },
+    "struktur_kriteria": {
+        "jumlah_kriteria": 15,
+        "dimensi": {
+            "C1_ADMINISTRASI": {
+                "nama": "Administrasi dan Status Ekonomi",
+                "kriteria": [
+                    "Aktif DTSEN",
+                    "Desil DTSEN",
+                    "Nomor KIP",
+                    "Nomor KKS"
+                ]
+            },
+            "C2_EKONOMI": {
+                "nama": "Kerentanan Ekonomi Keluarga",
+                "kriteria": [
+                    "Pekerjaan Orang Tua",
+                    "Penghasilan Orang Tua"
+                ]
+            },
+            "C3_RUMAH_SANITASI": {
+                "nama": "Kondisi Rumah dan Sanitasi",
+                "kriteria": [
+                    "Kepemilikan Rumah",
+                    "Sumber Listrik",
+                    "Luas Tanah",
+                    "Luas Bangunan",
+                    "Sumber Air",
+                    "MCK"
+                ]
+            },
+            "C4_PENDUKUNG": {
+                "nama": "Kondisi Pendukung",
+                "kriteria": [
+                    "Prestasi Siswa",
+                    "Jumlah Tanggungan",
+                    "Jarak Pusat Kota"
+                ]
+            }
+        },
+        "daftar_15_kriteria": [
+            "Aktif DTSEN",
+            "Desil DTSEN",
+            "Nomor KIP",
+            "Nomor KKS",
+            "Pekerjaan Orang Tua",
+            "Penghasilan Orang Tua",
+            "Kepemilikan Rumah",
+            "Sumber Listrik",
+            "Luas Tanah",
+            "Luas Bangunan",
+            "Sumber Air",
+            "MCK",
+            "Prestasi Siswa",
+            "Jumlah Tanggungan",
+            "Jarak Pusat Kota"
         ]
     },
-    "dimensi_fuzzy": {
-        "C1": {
-            "nama": "Administrasi dan Desil DTSEN",
-            "kriteria": [
-                "Aktif DTSEN",
-                "Desil DTSEN",
-                "No. KIP",
-                "No. KKS"
-            ]
-        },
-        "C2": {
-            "nama": "Kerentanan Ekonomi Orang Tua",
-            "kriteria": [
-                "Pekerjaan Ayah",
-                "Pekerjaan Ibu",
-                "Penghasilan Ayah",
-                "Penghasilan Ibu"
-            ]
-        },
-        "C3": {
-            "nama": "Kondisi Fisik Hunian dan Sanitasi",
-            "kriteria": [
-                "Kepemilikan Rumah",
-                "Sumber Listrik",
-                "Luas Tanah",
-                "Luas Bangunan",
-                "Sumber Air",
-                "MCK"
-            ]
-        },
-        "C4": {
-            "nama": "Beban Tanggungan, Prestasi, dan Jarak Wilayah",
-            "kriteria": [
-                "Jumlah Tanggungan",
-                "Prestasi Siswa",
-                "Jarak Pusat Kota (KM)"
-            ]
-        }
-    },
-    "fuzzy_engine": {
-        "universe_min": 0.0,
-        "universe_max": 100.0,
-        "resolution": 1001,
-        "input_sets": {
-            "rendah": {
-                "type": "trapezoid",
-                "params": [
-                    0,
-                    0,
-                    20,
-                    45
-                ]
-            },
-            "sedang": {
-                "type": "triangle",
-                "params": [
-                    25,
-                    50,
-                    75
-                ]
-            },
-            "tinggi": {
-                "type": "trapezoid",
-                "params": [
-                    55,
-                    80,
-                    100,
-                    100
-                ]
-            }
-        },
-        "output_sets": {
-            "kurang_layak": {
-                "type": "trapezoid",
-                "params": [
-                    0,
-                    0,
-                    20,
-                    45
-                ]
-            },
-            "dipertimbangkan": {
-                "type": "triangle",
-                "params": [
-                    25,
-                    50,
-                    75
-                ]
-            },
-            "layak": {
-                "type": "triangle",
-                "params": [
-                    50,
-                    72,
-                    90
-                ]
-            },
-            "sangat_layak": {
-                "type": "trapezoid",
-                "params": [
-                    75,
-                    90,
-                    100,
-                    100
-                ]
-            }
-        }
-    },
-    "defuzzification": {
-        "method": "centroid",
-        "output_min": 0,
-        "output_max": 100,
-        "resolution": 1001
-    },
-    "ranking_config": {
-        "primary_sort": {
-            "column": "Indeks_Fuzzy",
-            "order": "descending"
-        },
-        "secondary_sort": {
-            "column": "Skor_Pakar",
-            "order": "descending"
-        },
-        "tie_breaking": [
-            "Indeks_Fuzzy",
-            "Skor_Pakar",
-            "Jumlah_Data_Tidak_Lengkap",
-            "No_Pendaftaran"
+    "aturan_veto": {
+        "aktif": true,
+        "nama_kriteria": "Desil DTSEN",
+        "desil_gugur": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
         ],
-        "ranking_method": "min",
-        "disqualification": {
-            "enabled": true,
-            "column": "Desil DTSEN",
-            "excluded_values": [
-                5,
-                6,
-                7,
-                8,
-                9,
-                10
-            ],
-            "status": "GUGUR ADMINISTRATIF"
+        "desil_memenuhi_syarat": [
+            1,
+            2,
+            3,
+            4
+        ],
+        "status_gugur": "TIDAK MEMENUHI SYARAT",
+        "status_layak": "MEMENUHI SYARAT",
+        "indeks_fuzzy_jika_gugur": 0,
+        "peringkat_jika_gugur": 0,
+        "keterangan": "Pendaftar dengan Desil DTSEN 5 sampai 10 tidak masuk pemeringkatan penerima."
+    },
+    "fuzzy_membership": {
+        "metode": "Fuzzy Inference System",
+        "metode_fuzzifikasi": "Triangular dan Trapezoidal Membership Function",
+        "metode_defuzzifikasi": "Centroid",
+        "rentang_output_min": 0.0,
+        "rentang_output_max": 1.0,
+        "fungsi_keanggotaan": [
+            "trimf",
+            "trapmf"
+        ],
+        "dimensi_input": [
+            "C1_ADMINISTRASI",
+            "C2_EKONOMI",
+            "C3_RUMAH_SANITASI",
+            "C4_PENDUKUNG"
+        ],
+        "kategori_output": {
+            "TIDAK_MEMENUHI_SYARAT": {
+                "batas_min": 0.0,
+                "batas_max": 0.0
+            },
+            "DIPERTIMBANGKAN": {
+                "batas_min": 0.4,
+                "batas_max": 0.5499
+            },
+            "LAYAK": {
+                "batas_min": 0.55,
+                "batas_max": 0.7499
+            },
+            "SANGAT_LAYAK": {
+                "batas_min": 0.75,
+                "batas_max": 1.0
+            }
+        },
+        "ambang_kategori": {
+            "dipertimbangkan_min": 0.4,
+            "layak_min": 0.55,
+            "sangat_layak_min": 0.75
+        },
+        "catatan": "Fungsi trimf dan trapmf serta proses centroid wajib diimplementasikan pada Tahap 4. Nilai ambang kategori digunakan untuk klasifikasi hasil akhir."
+    },
+    "normalisasi_skor": {
+        "metode": "Dynamic Min-Max Normalization",
+        "aktif": true,
+        "gunakan_batas_hardcode": false,
+        "sumber_bobot": [
+            "bobot_khusus",
+            "bobot_prioritas_umum",
+            "kriteria_jarak"
+        ],
+        "batas_minimum": "Dihitung dari konfigurasi aturan skor aktif",
+        "batas_maksimum": "Dihitung dari konfigurasi aturan skor aktif",
+        "rumus": "Indeks = (Skor - Skor_Min_Dinamis) / (Skor_Max_Dinamis - Skor_Min_Dinamis)",
+        "batas_output": [
+            0.0,
+            1.0
+        ],
+        "gunakan_clip": true,
+        "catatan": "Tahap 4 harus menghitung ulang batas minimum dan maksimum berdasarkan aturan skor dalam konfigurasi. Angka 115 dan 810 tidak boleh digunakan sebagai batas tetap."
+    },
+    "data_cleaning": {
+        "aktif": true,
+        "pertahankan_semua_baris": true,
+        "nilai_kosong_teks": "Tidak Diketahui",
+        "perlakuan_nan": "Normalisasi menjadi Tidak Diketahui untuk kolom teks",
+        "perlakuan_nilai_numerik_kosong": "Pertahankan sebagai nilai kosong dan tandai untuk validasi",
+        "hapus_duplikasi": false,
+        "standarisasi_nama_kolom": true,
+        "hapus_spasi_awal_akhir": true,
+        "normalisasi_huruf": true,
+        "normalisasi_alias_kolom": {
+            "Provensi": "Provinsi",
+            "0 M2 ": "0 M2",
+            "Luas Tanah ": "Luas Tanah",
+            "Luas Bangunan ": "Luas Bangunan",
+            "Jarak Pusat Kota ": "Jarak Pusat Kota"
+        },
+        "kolom_numerik": [
+            "Desil DTSEN",
+            "Jumlah Tanggungan",
+            "Jarak Pusat Kota"
+        ],
+        "kolom_teks": [
+            "Aktif DTSEN",
+            "Nomor KIP",
+            "Nomor KKS",
+            "Pekerjaan Ayah",
+            "Pekerjaan Ibu",
+            "Penghasilan Ayah",
+            "Penghasilan Ibu",
+            "Kepemilikan Rumah",
+            "Sumber Listrik",
+            "Luas Tanah",
+            "Luas Bangunan",
+            "Sumber Air",
+            "MCK",
+            "Prestasi Siswa"
+        ],
+        "validasi_jarak": {
+            "minimum": 1,
+            "maksimum": 60,
+            "nilai_di_luar_rentang": "Tandai untuk validasi, jangan hapus baris"
         }
     },
-    "database_config": {
-        "engine": "sqlite",
-        "database_name": "fdss_kip.db",
-        "journal_mode": "WAL",
-        "synchronous": "NORMAL",
-        "foreign_keys": true,
-        "batch_re_evaluation": true,
-        "audit_trail": true,
-        "tables": {
-            "applicants": "data_pendaftar",
-            "results": "hasil_evaluasi_fdss",
-            "audit": "audit_trail",
-            "config_history": "config_history",
-            "nomination": "calon_penerima",
-            "final_decision": "penetapan_final"
+    "ranking": {
+        "urutan_prioritas": [
+            "Flag_Gugur ASC",
+            "Indeks_Fuzzy DESC",
+            "Skor_Pakar DESC",
+            "No_Pendaftaran ASC"
+        ],
+        "metode_peringkat": "rank",
+        "ascending": false,
+        "metode_nilai_seri": "min",
+        "kolom_utama": "Indeks_Fuzzy",
+        "kolom_pembanding": "Skor_Pakar",
+        "kolom_identitas_akhir": "No_Pendaftaran",
+        "peringkat_pendaftar_gugur": 0,
+        "hanya_pendaftar_memenuhi_syarat": true
+    },
+    "evaluasi": {
+        "batch_reevaluation": true,
+        "evaluasi_otomatis_setelah_perubahan": true,
+        "simpan_hasil_ke": "hasil_evaluasi_fdss",
+        "simpan_waktu_evaluasi": true,
+        "simpan_versi_konfigurasi": true,
+        "pertahankan_data_lama": true,
+        "catat_perubahan": true
+    },
+    "analisis_sensitivitas": {
+        "aktif": true,
+        "metode_perbandingan": [
+            "Perubahan bobot",
+            "Perubahan peringkat",
+            "Spearman Rank Correlation",
+            "Perbandingan Top 10"
+        ],
+        "skenario": {
+            "S1_BASELINE": {
+                "nama": "Skenario Baseline",
+                "deskripsi": "Menggunakan bobot dasar sistem.",
+                "pengali": {
+                    "pekerjaan_ortu": 1.0,
+                    "penghasilan_ortu": 1.0,
+                    "no_kip": 1.0,
+                    "no_kks": 1.0,
+                    "jarak_pusat_kota": 1.0
+                }
+            },
+            "S2_AFIRMASI_EKONOMI": {
+                "nama": "Afirmasi Ekonomi Ekstrem",
+                "deskripsi": "Bobot pekerjaan dan penghasilan orang tua dinaikkan 50 persen, sedangkan bobot khusus KIP dan KKS diturunkan 30 persen.",
+                "pengali": {
+                    "pekerjaan_ortu": 1.5,
+                    "penghasilan_ortu": 1.5,
+                    "no_kip": 0.7,
+                    "no_kks": 0.7,
+                    "jarak_pusat_kota": 1.0
+                }
+            },
+            "S3_AFIRMASI_WILAYAH_PELOSOK": {
+                "nama": "Afirmasi Wilayah Pelosok",
+                "deskripsi": "Bobot kriteria jarak pusat kota dinaikkan 100 persen.",
+                "pengali": {
+                    "pekerjaan_ortu": 1.0,
+                    "penghasilan_ortu": 1.0,
+                    "no_kip": 1.0,
+                    "no_kks": 1.0,
+                    "jarak_pusat_kota": 2.0
+                }
+            }
         },
-        "audit_fields": [
-            "user",
-            "action",
-            "record_id",
-            "old_value",
-            "new_value",
-            "timestamp"
+        "metrik_evaluasi": [
+            "Top 10",
+            "Spearman Rank Correlation",
+            "Perubahan Peringkat",
+            "Jumlah Pendaftar Berubah Peringkat"
         ]
     },
-    "score_config": {
-        "minimum_score": 0,
-        "special_components": [
-            "aktif_dtsen",
-            "desil",
-            "no_kip",
-            "no_kks"
+    "perbandingan_mcdm": {
+        "aktif": true,
+        "metode_utama": "FDSS",
+        "metode_pembanding": [
+            "SAW"
         ],
-        "priority_components": {
-            "Pekerjaan Ayah": 1,
-            "Pekerjaan Ibu": 1,
-            "Penghasilan Ayah": 1,
-            "Penghasilan Ibu": 1,
-            "Kepemilikan Rumah": 1,
-            "Sumber Listrik": 1,
-            "Luas Tanah": 1,
-            "Luas Bangunan": 1,
-            "Sumber Air": 1,
-            "MCK": 1,
-            "Prestasi Siswa": 1,
-            "Jumlah Tanggungan": 1,
-            "Jarak Pusat Kota (KM)": 1
-        }
+        "hasil_yang_dibandingkan": [
+            "Top 10 FDSS",
+            "Top 10 SAW",
+            "Perbedaan Peringkat",
+            "Rank Reversal",
+            "Penjelasan Perubahan Peringkat"
+        ],
+        "metode_normalisasi_saw": "Normalisasi benefit",
+        "metode_agregasi_saw": "Weighted Sum"
+    },
+    "verifikasi_lapangan": {
+        "aktif": true,
+        "kategori_prioritas": "DIPERTIMBANGKAN",
+        "tujuan": "Pendaftar pada zona abu-abu perlu diperiksa kembali melalui verifikasi dokumen atau kunjungan lapangan.",
+        "keputusan_akhir": "Melalui verifikasi operator dan penetapan administrator"
+    },
+    "keamanan_sistem": {
+        "backup_sebelum_update": true,
+        "folder_backup": "05_SISTEM_UPDATE_AMAN/backup_otomatis",
+        "format_nama_backup": "Backup_Sebelum_Update_YYYYMMDD_HHMMSS.db",
+        "audit_perubahan": true,
+        "simpan_versi_konfigurasi": true,
+        "gunakan_database_wal": true,
+        "jangan_hapus_data_asli": true
     }
 }

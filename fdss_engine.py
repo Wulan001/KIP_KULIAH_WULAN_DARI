@@ -1,203 +1,272 @@
 import re
 import json
 import numpy as np
+from itertools import product
+from datetime import datetime
+
 
 def load_rules(config_path="rules_config.json"):
     with open(config_path, "r", encoding="utf-8") as f:
         return json.load(f)
 
-def evaluate_applicant(row, cfg):
-    skor = 0
-    gagal_mutlak = False
-    alasan_gugur = []
-    detail = {}
 
+def teks_bersih(value):
+    if value is None:
+        return ""
+    t = str(value).strip().lower()
+    t = t.replace("–", "-").replace("—", "-").replace("m²", "m2")
+    t = re.sub(r"\s+", " ", t)
+    return t
+
+
+def _pilih(row, *keys, default=""):
+    for key in keys:
+        try:
+            value = row.get(key, None)
+        except AttributeError:
+            value = None
+        if value is not None and str(value).strip().lower() not in ("", "nan", "none"):
+            return value
+    return default
+
+
+def _peta(teks, mapping):
+    t = teks_bersih(teks)
+    for k, v in mapping.items():
+        if t == teks_bersih(k):
+            return v
+    return None
+
+
+def _angka(value):
+    m = re.search(r"\d+(?:[.,]\d+)?", str(value))
+    if not m:
+        return None
+    try:
+        return float(m.group(0).replace(",", "."))
+    except Exception:
+        return None
+
+
+def _trapmf(x, a, b, c, d):
+    if x <= a or x >= d:
+        if x == a and a == b: return 1.0
+        if x == d and c == d: return 1.0
+        return 0.0
+    if b <= x <= c: return 1.0
+    if a < x < b: return (x-a)/(b-a) if b != a else 1.0
+    if c < x < d: return (d-x)/(d-c) if d != c else 1.0
+    return 0.0
+
+
+def _trimf(x, a, b, c):
+    if x == b: return 1.0
+    if x <= a or x >= c: return 0.0
+    if x < b: return (x-a)/(b-a) if b != a else 1.0
+    return (c-x)/(c-b) if c != b else 1.0
+
+
+def _fuzzy_mamdani(inputs):
+    # Fungsi keanggotaan input: rendah, sedang, tinggi.
+    def memberships(x):
+        return [
+            _trapmf(x, 0.0, 0.0, 0.20, 0.50),
+            _trimf(x, 0.20, 0.50, 0.80),
+            _trapmf(x, 0.50, 0.80, 1.0, 1.0),
+        ]
+
+    # 4 input x 3 himpunan menghasilkan 81 aturan Mamdani.
+    levels = list(product(range(3), repeat=4))
+    x_out = np.linspace(0.0, 1.0, 1001)
+    aggregate = np.zeros_like(x_out)
+    mus = [memberships(float(np.clip(v, 0.0, 1.0))) for v in inputs]
+    for rule in levels:
+        strength = min(mus[i][rule[i]] for i in range(4))
+        avg_level = sum(rule) / 4.0
+        if avg_level < 0.75:
+            consequent = np.array([_trapmf(x, 0.0, 0.0, 0.20, 0.50) for x in x_out])
+        elif avg_level < 1.75:
+            consequent = np.array([_trimf(x, 0.20, 0.50, 0.80) for x in x_out])
+        else:
+            consequent = np.array([_trapmf(x, 0.50, 0.80, 1.0, 1.0) for x in x_out])
+        aggregate = np.maximum(aggregate, np.minimum(strength, consequent))
+    area = float(np.sum(aggregate))
+    if area <= 1e-12:
+        return 0.0
+    return float(np.sum(x_out * aggregate) / area)
+
+
+def evaluate_applicant(row, cfg):
+    """Evaluasi sistem pakar + FDSS 4 dimensi dengan Mamdani 81 aturan."""
     bk = cfg["bobot_khusus"]
     bu = cfg["bobot_prioritas_umum"]
+    detail = {}
+    errors = []
+    veto_reasons = []
+    skor_pakar = 0
 
-    # 1. Aktif DTSEN (+100)
-    t_dtsen = str(row.get("Aktif DTSEN", "")).lower().strip()
-    if "aktif" in t_dtsen and "tidak" not in t_dtsen:
-        skor += bk["aktif_dtsen"]
-        detail["Aktif DTSEN"] = bk["aktif_dtsen"]
+    # A. Komponen administrasi / bobot khusus.
+    aktif = teks_bersih(_pilih(row, "Aktif DTSEN", "aktif_dtsen"))
+    if "aktif" in aktif and "tidak" not in aktif:
+        p_aktif = int(bk["aktif_dtsen"])
+    elif aktif in ("tidak aktif", "nonaktif", "non aktif"):
+        p_aktif = 0
     else:
-        detail["Aktif DTSEN"] = 0
+        p_aktif = None
+        errors.append("Status Aktif DTSEN belum valid")
+    detail["Aktif DTSEN"] = p_aktif if p_aktif is not None else 0
 
-    # 2. Desil DTSEN (1=150, 2=100, 3=70, 4=30, 5-10=Gugur Mutlak)
-    match = re.search(r"\d+", str(row.get("Desil DTSEN", "")))
-    if match:
-        d = int(match.group())
-        if str(d) in bk["desil"]:
-            skor += bk["desil"][str(d)]
-            detail["Desil DTSEN"] = bk["desil"][str(d)]
-        elif d >= 5:
-            gagal_mutlak = True
-            alasan_gugur.append(f"Terdeteksi pada Desil {d} (Aturan: Desil 5-10 Tidak Memenuhi Syarat)")
-            detail["Desil DTSEN"] = 0
+    desil_raw = _pilih(row, "Desil DTSEN", "desil_dtsen")
+    desil_num = _angka(desil_raw)
+    if desil_num is None or not desil_num.is_integer() or not 1 <= int(desil_num) <= 10:
+        p_desil = None
+        errors.append("Desil DTSEN harus bernilai 1 sampai 10")
+        desil = None
     else:
-        detail["Desil DTSEN"] = 0
+        desil = int(desil_num)
+        p_desil = int(bk["desil"].get(str(desil), 0))
+        if desil >= 5:
+            veto_reasons.append(f"Desil {desil} termasuk kelompok 5–10 (veto mutlak)")
+    detail["Desil DTSEN"] = p_desil if p_desil is not None else 0
 
-    # 3. No. KIP (+100)
-    t_kip = str(row.get("No. KIP", "")).strip()
-    if t_kip not in ["-", "", "0", "nan", "None", "Tidak Diketahui", "Tidak Ada"]:
-        skor += bk["no_kip"]
-        detail["No. KIP"] = bk["no_kip"]
-    else:
-        detail["No. KIP"] = 0
+    def cek_nomor(value, weight):
+        t = teks_bersih(value)
+        if t in ("", "-", "0", "nan", "none", "tidak diketahui", "tidak ada"):
+            return 0
+        return int(weight)
 
-    # 4. No. KKS (+100)
-    t_kks = str(row.get("No. KKS", "")).strip()
-    if t_kks not in ["-", "", "0", "nan", "None", "Tidak Diketahui", "Tidak Ada"]:
-        skor += bk["no_kks"]
-        detail["No. KKS"] = bk["no_kks"]
-    else:
-        detail["No. KKS"] = 0
+    p_kip = cek_nomor(_pilih(row, "No. KIP", "no_kip"), bk["no_kip"])
+    p_kks = cek_nomor(_pilih(row, "No. KKS", "no_kks"), bk["no_kks"])
+    detail["No. KIP"] = p_kip
+    detail["No. KKS"] = p_kks
 
-    # 5. Pekerjaan Ayah & Ibu
-    def kasta_pekerjaan(teks, is_ibu=False):
-        t = str(teks).lower().strip()
-        if any(k in t for k in ["belum", "tidak bekerja"]):
-            return bu["P1"]
-        if is_ibu and "ibu rumah tangga" in t:
-            return bu["P1"]
-        if any(k in t for k in ["buruh", "harian lepas", "pembantu"]):
-            return bu["P2"]
-        if any(k in t for k in [
-            "tukang", "tabib", "paraji", "mekanik", "sopir", "pandai besi",
-            "penata", "seniman", "ustadz", "mubaligh"
-        ]):
-            return bu["P3"]
-        if any(k in t for k in [
-            "perdagangan", "pedagang", "petani", "pekebun", "peternak",
-            "nelayan", "perikanan", "industri", "konstruksi", "transportasi"
-        ]):
-            return bu["P4"]
-        if any(k in t for k in [
-            "guru", "perawat", "bidan", "karyawan", "swasta", "honorer",
-            "tata usaha", "operator", "wartawan", "pensiunan"
-        ]):
-            return bu["P5"]
-        return bu["P6"]
-
-    p_ayah = kasta_pekerjaan(row.get("Pekerjaan Ayah", ""), False)
-    p_ibu = kasta_pekerjaan(row.get("Pekerjaan Ibu", ""), True)
-    skor += (p_ayah + p_ibu)
-    detail["Pekerjaan Ortu"] = p_ayah + p_ibu
-
-    # 6. Tingkat Penghasilan Ayah & Ibu
-    def kasta_penghasilan(teks):
-        t = str(teks).lower().strip()
-        if "tidak berpenghasilan" in t:
-            return bu["P1"]
-        elif "<" in t or "kurang" in t or ("1.000.000" in t and "–" not in t and "-" not in t):
-            return bu["P2"]
-        elif "1.000.000" in t and "2.500.000" in t:
-            return bu["P3"]
-        elif "2.500.001" in t:
-            return bu["P4"]
-        elif ">" in t or "4.000.000" in t:
-            return bu["P5"]
-        return bu["P5"]
-
-    g_ayah = kasta_penghasilan(row.get("Penghasilan Ayah", ""))
-    g_ibu = kasta_penghasilan(row.get("Penghasilan Ibu", ""))
-    skor += (g_ayah + g_ibu)
-    detail["Penghasilan Ortu"] = g_ayah + g_ibu
-
-    # 7. Kepemilikan Rumah
-    t_rumah = str(row.get("Kepemilikan Rumah", "")).lower()
-    if "bebas sewa" in t_rumah or "menumpang" in t_rumah: p_rumah = bu["P1"]
-    elif "kontrak" in t_rumah or "sewa" in t_rumah: p_rumah = bu["P2"]
-    elif "milik sendiri" in t_rumah: p_rumah = bu["P3"]
-    else: p_rumah = bu["P4"]
-    skor += p_rumah
-
-    # 8. Sumber Listrik
-    t_listrik = str(row.get("Sumber Listrik", "")).lower()
-    if "tidak ada" in t_listrik: p_listrik = bu["P1"]
-    elif "menumpang" in t_listrik: p_listrik = bu["P2"]
-    elif "genset" in t_listrik or "mandiri" in t_listrik: p_listrik = bu["P3"]
-    else: p_listrik = bu["P4"]
-    skor += p_listrik
-
-    # 9. Luas Tanah
-    t_tanah = str(row.get("Luas Tanah", "")).lower()
-    if "tidak memiliki" in t_tanah or "0 m2" in t_tanah: p_tanah = bu["P1"]
-    elif "< 50" in t_tanah or "sempit" in t_tanah: p_tanah = bu["P2"]
-    elif "50-100" in t_tanah or "sederhana" in t_tanah: p_tanah = bu["P3"]
-    elif "101-200" in t_tanah or "menengah" in t_tanah: p_tanah = bu["P4"]
-    else: p_tanah = bu["P5"]
-    skor += p_tanah
-
-    # 10. Luas / Sumber Bangunan
-    col_b = "Luas Bangunan" if "Luas Bangunan" in row else "Sumber Bangunan"
-    t_bangunan = str(row.get(col_b, "")).lower()
-    if "< 21" in t_bangunan or "sangat sempit" in t_bangunan or "darurat" in t_bangunan: p_bangunan = bu["P1"]
-    elif "21 - 36" in t_bangunan or "21-36" in t_bangunan or "kecil" in t_bangunan: p_bangunan = bu["P2"]
-    elif "37-60" in t_bangunan or "sederhana" in t_bangunan: p_bangunan = bu["P3"]
-    elif "61-100" in t_bangunan or "menengah" in t_bangunan: p_bangunan = bu["P4"]
-    else: p_bangunan = bu["P5"]
-    skor += p_bangunan
-
-    # 11. Sumber Air
-    t_air = str(row.get("Sumber Air", "")).lower()
-    if any(w in t_air for w in ["mata air", "sungai", "danau", "waduk", "hujan"]): p_air = bu["P1"]
-    elif "sumur gali" in t_air or "terlindung" in t_air: p_air = bu["P2"]
-    elif "bor" in t_air or "pompa" in t_air or "isi ulang" in t_air: p_air = bu["P3"]
-    else: p_air = bu["P4"]
-    skor += p_air
-
-    # 12. MCK
-    t_mck = str(row.get("MCK", "")).lower()
-    if "berbagi" in t_mck: p_mck = bu["P1"]
-    elif "diluar" in t_mck: p_mck = bu["P2"]
-    else: p_mck = bu["P3"]
-    skor += p_mck
-
-    detail["Rumah & Sanitasi"] = p_rumah + p_listrik + p_tanah + p_bangunan + p_air + p_mck
-
-    # 13. Prestasi Siswa
-    t_prestasi = str(row.get("Prestasi Siswa", "")).lower()
-    if "nasional" in t_prestasi: p_prestasi = bu["P1"]
-    elif "provinsi" in t_prestasi or "provensi" in t_prestasi: p_prestasi = bu["P2"]
-    elif "kabupaten" in t_prestasi or "kota" in t_prestasi: p_prestasi = bu["P3"]
-    elif "sekolah" in t_prestasi: p_prestasi = bu["P4"]
-    else: p_prestasi = bu["P5"]
-    skor += p_prestasi
-
-    # 14. Jumlah Tanggungan
-    t_tanggungan = str(row.get("Jumlah Tanggungan", "")).lower().strip()
-    if ">6" in t_tanggungan or "6" in t_tanggungan: p_tanggungan = bu["P1"]
-    elif "5" in t_tanggungan: p_tanggungan = bu["P2"]
-    elif "4" in t_tanggungan: p_tanggungan = bu["P3"]
-    elif "3" in t_tanggungan: p_tanggungan = bu["P4"]
-    elif "2" in t_tanggungan: p_tanggungan = bu["P5"]
-    else: p_tanggungan = bu["P6"]
-    skor += p_tanggungan
-
-    detail["Prestasi & Tanggungan"] = p_prestasi + p_tanggungan
-
-    SKOR_MIN, SKOR_MAX = 115.0, 810.0
-    if gagal_mutlak:
-        indeks_fuzzy = 0.0
-        kategori_fdss = "TIDAK MEMENUHI SYARAT"
-    else:
-        indeks_fuzzy = float(np.clip((skor - SKOR_MIN) / (SKOR_MAX - SKOR_MIN), 0.0, 1.0))
-        fm = cfg["fuzzy_membership"]
-        if indeks_fuzzy >= fm["sangat_layak_min"]:
-            kategori_fdss = "SANGAT LAYAK"
-        elif indeks_fuzzy >= fm["layak_min"]:
-            kategori_fdss = "LAYAK"
-        elif indeks_fuzzy >= fm["dipertimbangkan_min"]:
-            kategori_fdss = "DIPERTIMBANGKAN"
-        else:
-            kategori_fdss = "KURANG LAYAK"
-
-    return {
-        "Skor_Pakar": skor,
-        "Indeks_Fuzzy": round(indeks_fuzzy, 4),
-        "Kategori_Keputusan": kategori_fdss,
-        "Flag_Gugur": gagal_mutlak,
-        "Keterangan": "; ".join(alasan_gugur) if alasan_gugur else "Memenuhi Syarat Administratif",
-        "Detail_Poin": detail
+    # B. Pemetaan prioritas umum. Tidak ada nilai default jika kategori tak dikenali.
+    pekerjaan_map = {
+        "belum / tidak bekerja":"P1", "ibu rumah tangga":"P1",
+        "buruh harian lepas":"P2", "pembantu rumah tangga":"P2",
+        "tukang batu":"P3", "tukang kayu":"P3", "mekanik":"P3",
+        "sopir":"P3", "tukang jahit":"P3", "penata rias":"P3",
+        "buruh tani / perkebunan":"P4", "petani / pekebun":"P4", "pedagang":"P4",
+        "guru":"P5", "bidan":"P5", "karyawan honorer":"P5",
+        "karyawan swasta":"P5", "pensiunan":"P5"
     }
+    penghasilan_map = {
+        "tidak berpenghasilan":"P1",
+        "< rp 1.000.000 / bulan":"P2",
+        "rp 1.000.000 - rp 2.500.000 / bulan":"P3",
+        "rp 2.500.001 - rp 4.000.000 / bulan":"P4",
+        "> rp 4.000.000 / bulan":"P5"
+    }
+    rumah_map = {"bebas sewa / menumpang":"P1", "kontrak / sewa":"P2", "rumah dinas":"P3", "milik sendiri":"P5"}
+    listrik_map = {"tidak ada listrik":"P1", "menumpang (sambungan dari pihak lain)":"P2", "genset / mandiri":"P3", "pln":"P5"}
+    tanah_map = {
+        "tidak memiliki tanah (0 m2)":"P1", "sangat sempit / padat (< 50 m2)":"P2",
+        "sederhana / standar subsidi (50-100 m2)":"P3", "menengah luas (101-200 m2)":"P4",
+        "sangat luas (> 200 m2)":"P5"
+    }
+    bangunan_map = {
+        "sangat sempit / hunian darurat (< 21 m2)":"P1", "kecil / standar mbr (21 - 36 m2)":"P2",
+        "sederhana menengah (37-60 m2)":"P3", "menengah luas (61-100 m2)":"P4", "besar (> 100 m2)":"P5"
+    }
+    air_map = {
+        "sungai / danau / waduk":"P1", "air hujan":"P1", "mata air":"P2",
+        "sumur gali terlindung":"P2", "sumur bor / pompa listrik":"P3", "leding / pdam":"P5"
+    }
+    mck_map = {"berbagi pakai":"P1", "kepemilikan sendiri diluar":"P2", "kepemilikan sendiri didalam":"P5"}
+    prestasi_map = {"tingkat nasional":"P1", "tingkat provinsi":"P2", "tingkat kabupaten/kota":"P3", "tingkat sekolah":"P4", "tidak ada prestasi":"P6"}
+
+    def skor_map(label, value, mapping):
+        p = _peta(value, mapping)
+        if p is None:
+            errors.append(f"{label} tidak cocok dengan kategori aturan")
+            return None
+        return int(bu[p])
+
+    p_pa = skor_map("Pekerjaan Ayah", _pilih(row,"Pekerjaan Ayah","pekerjaan_ayah"), pekerjaan_map)
+    p_pi = skor_map("Pekerjaan Ibu", _pilih(row,"Pekerjaan Ibu","pekerjaan_ibu"), pekerjaan_map)
+    p_ga = skor_map("Penghasilan Ayah", _pilih(row,"Penghasilan Ayah","penghasilan_ayah"), penghasilan_map)
+    p_gi = skor_map("Penghasilan Ibu", _pilih(row,"Penghasilan Ibu","penghasilan_ibu"), penghasilan_map)
+    p_rumah = skor_map("Kepemilikan Rumah", _pilih(row,"Kepemilikan Rumah","kepemilikan_rumah"), rumah_map)
+    p_listrik = skor_map("Sumber Listrik", _pilih(row,"Sumber Listrik","sumber_listrik"), listrik_map)
+    p_tanah = skor_map("Luas Tanah", _pilih(row,"Luas Tanah","luas_tanah"), tanah_map)
+    p_bangunan = skor_map("Luas Bangunan", _pilih(row,"Luas Bangunan","Sumber Bangunan","luas_bangunan"), bangunan_map)
+    p_air = skor_map("Sumber Air", _pilih(row,"Sumber Air","sumber_air"), air_map)
+    p_mck = skor_map("MCK", _pilih(row,"MCK","mck"), mck_map)
+    p_prestasi = skor_map("Prestasi Siswa", _pilih(row,"Prestasi Siswa","prestasi_siswa"), prestasi_map)
+
+    tanggungan = _angka(_pilih(row,"Jumlah Tanggungan","jumlah_tanggungan"))
+    if tanggungan is None or not tanggungan.is_integer() or tanggungan < 1:
+        p_tanggungan = None
+        errors.append("Jumlah Tanggungan harus berupa bilangan bulat minimal 1")
+    else:
+        n = int(tanggungan)
+        tier = "P1" if n >= 6 else {1:"P6",2:"P5",3:"P4",4:"P3",5:"P2"}[n]
+        p_tanggungan = int(bu[tier])
+
+    jarak = _angka(_pilih(row,"Jarak Pusat Kota (KM)","Jarak Pusat Kota","jarak_pusat_kota"))
+    if jarak is None or not 1 <= jarak <= 60:
+        p_jarak = None
+        errors.append("Jarak Pusat Kota harus berada pada rentang 1–60 KM")
+    else:
+        if jarak > 30: tier_jarak = "P1"
+        elif jarak > 20: tier_jarak = "P2"
+        elif jarak > 10: tier_jarak = "P3"
+        elif jarak >= 5: tier_jarak = "P4"
+        else: tier_jarak = "P5"
+        p_jarak = int(bu[tier_jarak])
+
+    # Skor per dimensi mengikuti susunan kriteria Tahap 4.
+    dim1_parts = [p_aktif, p_desil, p_kip, p_kks]
+    dim2_parts = [p_pa, p_pi, p_ga, p_gi]
+    dim3_parts = [p_rumah, p_listrik, p_tanah, p_bangunan, p_air, p_mck]
+    dim4_parts = [p_prestasi, p_tanggungan, p_jarak]
+    all_parts = dim1_parts + dim2_parts + dim3_parts + dim4_parts
+    valid_all = all(v is not None for v in all_parts)
+
+    # Detail poin yang ditampilkan pada portal dan disimpan sebagai JSON.
+    for key, value in {
+        "Pekerjaan Ayah":p_pa, "Pekerjaan Ibu":p_pi,
+        "Penghasilan Ayah":p_ga, "Penghasilan Ibu":p_gi,
+        "Kepemilikan Rumah":p_rumah, "Sumber Listrik":p_listrik,
+        "Luas Tanah":p_tanah, "Luas Bangunan":p_bangunan,
+        "Sumber Air":p_air, "MCK":p_mck, "Prestasi Siswa":p_prestasi,
+        "Jumlah Tanggungan":p_tanggungan, "Jarak Pusat Kota":p_jarak
+    }.items():
+        detail[key] = value if value is not None else 0
+
+    # Total skor pakar hanya dijumlahkan dari nilai yang valid; nilai invalid ditandai.
+    skor_pakar = int(sum(v for v in all_parts if v is not None))
+    detail["C1_ADMINISTRASI"] = int(sum(v for v in dim1_parts if v is not None))
+    detail["C2_EKONOMI"] = int(sum(v for v in dim2_parts if v is not None))
+    detail["C3_RUMAH_SANITASI"] = int(sum(v for v in dim3_parts if v is not None))
+    detail["C4_PENDUKUNG"] = int(sum(v for v in dim4_parts if v is not None))
+
+    if veto_reasons:
+        return {"Skor_Pakar":skor_pakar,"Indeks_Fuzzy":0.0,"Kategori_Keputusan":"TIDAK MEMENUHI SYARAT",
+                "Flag_Gugur":True,"Keterangan":"; ".join(veto_reasons),"Detail_Poin":detail,
+                "Skor_Dimensi":{k:detail[k] for k in ["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"]}}
+
+    if not valid_all:
+        return {"Skor_Pakar":skor_pakar,"Indeks_Fuzzy":0.0,"Kategori_Keputusan":"DATA BELUM VALID",
+                "Flag_Gugur":True,"Keterangan":"; ".join(errors),"Detail_Poin":detail,
+                "Skor_Dimensi":{k:detail[k] for k in ["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"]}}
+
+    # Batas normalisasi dimensi yang digunakan pada Tahap 4.
+    bounds = [(30.0,450.0),(40.0,120.0),(60.0,180.0),(20.0,90.0)]
+    raw_dims = [sum(dim1_parts),sum(dim2_parts),sum(dim3_parts),sum(dim4_parts)]
+    normalized = [float(np.clip((v-lo)/(hi-lo),0.0,1.0)) for v,(lo,hi) in zip(raw_dims,bounds)]
+    indeks = _fuzzy_mamdani(normalized)
+
+    fm = cfg.get("fuzzy_membership", {})
+    batas_d = float(fm.get("dipertimbangkan_min",0.40))
+    batas_l = float(fm.get("layak_min",0.55))
+    batas_sl = float(fm.get("sangat_layak_min",0.75))
+    if indeks >= batas_sl: kategori = "SANGAT LAYAK"
+    elif indeks >= batas_l: kategori = "LAYAK"
+    elif indeks >= batas_d: kategori = "DIPERTIMBANGKAN"
+    else: kategori = "KURANG LAYAK"
+
+    return {"Skor_Pakar":skor_pakar,"Indeks_Fuzzy":round(float(indeks),6),"Kategori_Keputusan":kategori,
+            "Flag_Gugur":False,"Keterangan":"Memenuhi Syarat Administratif",
+            "Detail_Poin":detail,
+            "Skor_Dimensi":{k:round(v,4) for k,v in zip(["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"],normalized)}}

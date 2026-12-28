@@ -181,7 +181,52 @@ def init_database():
     conn.commit()
     conn.close()
 
+
+def migrate_database():
+    conn = get_db_connection()
+    cur = conn.cursor()
+
+    cur.execute("PRAGMA table_info(hasil_evaluasi_fdss)")
+    columns = [row[1] for row in cur.fetchall()]
+
+    if "status_administratif" not in columns:
+        cur.execute("""
+            ALTER TABLE hasil_evaluasi_fdss
+            ADD COLUMN status_administratif TEXT
+            DEFAULT 'Menunggu Verifikasi'
+        """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS dokumen_pendaftar (
+            dokumen_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            no_pendaftaran TEXT NOT NULL,
+            nama_dokumen TEXT NOT NULL,
+            nama_file TEXT,
+            tipe_file TEXT,
+            isi_file BLOB,
+            waktu_upload TEXT
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS audit_rules (
+            audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            waktu_perubahan TEXT,
+            nama_pengguna TEXT,
+            versi_lama TEXT,
+            versi_baru TEXT,
+            hash_konfigurasi TEXT,
+            keterangan TEXT
+        )
+    """)
+
+    conn.commit()
+    conn.close()
+
+
 init_database()
+migrate_database()
+
 cfg = load_rules("rules_config.json")
 
 # Session State Login & Real-Time Sync
@@ -598,45 +643,81 @@ elif selected_portal == "🎓 Portal Calon Pendaftar KIP":
 
             btn_simpan_mhs = st.form_submit_button("💾 Simpan Data & Hitung Kelayakan FDSS Secara Real-Time", use_container_width=True)
 
-        if btn_simpan_mhs:
-            payload = {
-                "Aktif DTSEN": dtsen_s, "Desil DTSEN": desil_s, "No. KIP": kip_s, "No. KKS": kks_s,
-                "Pekerjaan Ayah": pk_ayah, "Pekerjaan Ibu": pk_ibu,
-                "Penghasilan Ayah": ph_ayah, "Penghasilan Ibu": ph_ibu,
-                "Kepemilikan Rumah": rumah_s, "Sumber Listrik": listrik_s,
-                "Luas Tanah": tanah_s, "Luas Bangunan": bangunan_s,
-                "Sumber Air": air_s, "MCK": mck_s,
-                "Prestasi Siswa": prestasi_s, "Jumlah Tanggungan": tanggungan_s
-            }
-            res = evaluate_applicant(payload, cfg)
-            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            if btn_simpan_mhs:
+              payload = {
+                  "Aktif DTSEN": dtsen_s, "Desil DTSEN": desil_s, "No. KIP": kip_s, "No. KKS": kks_s,
+                  "Pekerjaan Ayah": pk_ayah, "Pekerjaan Ibu": pk_ibu,
+                  "Penghasilan Ayah": ph_ayah, "Penghasilan Ibu": ph_ibu,
+                  "Kepemilikan Rumah": rumah_s, "Sumber Listrik": listrik_s,
+                  "Luas Tanah": tanah_s, "Luas Bangunan": bangunan_s,
+                  "Sumber Air": air_s, "MCK": mck_s,
+                  "Prestasi Siswa": prestasi_s, "Jumlah Tanggungan": tanggungan_s
+              }
 
-            conn = get_db_connection()
-            conn.execute("""
-                INSERT OR REPLACE INTO calon_pendaftar (
-                    no_pendaftaran, nik, nama_siswa, asal_sekolah, prodi, aktif_dtsen, desil_dtsen,
-                    no_kip, no_kks, pekerjaan_ayah, pekerjaan_ibu, penghasilan_ayah, penghasilan_ibu,
-                    kepemilikan_rumah, sumber_listrik, luas_tanah, luas_bangunan, sumber_air, mck,
-                    prestasi_siswa, jumlah_tanggungan, status_verifikasi, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Verifikasi', ?)
-            """, (
-                no_pend, nik_s, nama_s, sekolah_s, prodi_s, dtsen_s, desil_s, kip_s, kks_s,
-                pk_ayah, pk_ibu, ph_ayah, ph_ibu, rumah_s, listrik_s, tanah_s, bangunan_s,
-                air_s, mck_s, prestasi_s, tanggungan_s, now_str
-            ))
-            conn.execute("""
-                INSERT OR REPLACE INTO hasil_evaluasi_fdss (
-                    no_pendaftaran, skor_pakar, indeks_fuzzy, kategori_keputusan,
-                    flag_gugur, keterangan, rincian_json, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                no_pend, res["Skor_Pakar"], res["Indeks_Fuzzy"], res["Kategori_Keputusan"],
-                1 if res["Flag_Gugur"] else 0, res["Keterangan"], json.dumps(res["Detail_Poin"]), now_str
-            ))
-            conn.commit()
-            conn.close()
-            st.success("Data pendaftaran Anda telah tersimpan secara real-time di database dan dievaluasi oleh mesin FDSS!")
-            st.rerun()
+              res = evaluate_applicant(payload, cfg)
+              now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+              conn = get_db_connection()
+
+              conn.execute("""
+                  INSERT OR REPLACE INTO calon_pendaftar (
+                      no_pendaftaran, nik, nama_siswa, asal_sekolah, prodi, aktif_dtsen, desil_dtsen,
+                      no_kip, no_kks, pekerjaan_ayah, pekerjaan_ibu, penghasilan_ayah, penghasilan_ibu,
+                      kepemilikan_rumah, sumber_listrik, luas_tanah, luas_bangunan, sumber_air, mck,
+                      prestasi_siswa, jumlah_tanggungan, status_verifikasi, updated_at
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Verifikasi', ?)
+              """, (
+                  no_pend, nik_s, nama_s, sekolah_s, prodi_s, dtsen_s, desil_s, kip_s, kks_s,
+                  pk_ayah, pk_ibu, ph_ayah, ph_ibu, rumah_s, listrik_s, tanah_s, bangunan_s,
+                  air_s, mck_s, prestasi_s, tanggungan_s, now_str
+              ))
+
+              cur = conn.cursor()
+
+              cur.execute("""
+                  UPDATE hasil_evaluasi_fdss
+                  SET skor_pakar = ?,
+                      indeks_fuzzy = ?,
+                      kategori_keputusan = ?,
+                      flag_gugur = ?,
+                      keterangan = ?,
+                      rincian_json = ?,
+                      evaluated_at = ?
+                  WHERE no_pendaftaran = ?
+              """, (
+                  res["Skor_Pakar"],
+                  res["Indeks_Fuzzy"],
+                  res["Kategori_Keputusan"],
+                  1 if res["Flag_Gugur"] else 0,
+                  res["Keterangan"],
+                  json.dumps(res["Detail_Poin"]),
+                  now_str,
+                  no_pend
+              ))
+
+              if cur.rowcount == 0:
+                  cur.execute("""
+                      INSERT INTO hasil_evaluasi_fdss (
+                          no_pendaftaran, skor_pakar, indeks_fuzzy,
+                          kategori_keputusan, flag_gugur, keterangan,
+                          rincian_json, evaluated_at
+                      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                  """, (
+                      no_pend,
+                      res["Skor_Pakar"],
+                      res["Indeks_Fuzzy"],
+                      res["Kategori_Keputusan"],
+                      1 if res["Flag_Gugur"] else 0,
+                      res["Keterangan"],
+                      json.dumps(res["Detail_Poin"]),
+                      now_str
+                  ))
+
+              conn.commit()
+              conn.close()
+
+              st.success("Data pendaftaran Anda telah tersimpan secara real-time di database dan dievaluasi oleh mesin FDSS!")
+              st.rerun()
 
     with tab_hasil_saya:
         if df_eval_me.empty:
@@ -699,7 +780,11 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                    p.status_verifikasi, e.skor_pakar, e.indeks_fuzzy, e.kategori_keputusan, e.flag_gugur
             FROM calon_pendaftar p
             LEFT JOIN hasil_evaluasi_fdss e ON p.no_pendaftaran = e.no_pendaftaran
-            ORDER BY e.flag_gugur ASC, e.indeks_fuzzy DESC
+            ORDER BY
+            e.flag_gugur ASC,
+            e.indeks_fuzzy DESC,
+            e.skor_pakar DESC,
+            p.no_pendaftaran ASC
         """, conn)
         conn.close()
 
@@ -739,11 +824,12 @@ elif selected_portal == "📋 Portal Operator Seleksi":
 
     with tab_op2:
         up_file = st.file_uploader("Unggah File Excel Pendaftar (.xlsx)", type=["xlsx"])
-        if up_file and st.button("🚀 Proses & Simpan Massal ke Database"):
+          if up_file and st.button("🚀 Proses & Simpan Massal ke Database"):
             df_u = pd.read_excel(up_file)
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             conn = get_db_connection()
             cur = conn.cursor()
+
             cur.execute("SELECT COUNT(*) FROM calon_pendaftar")
             base_idx = cur.fetchone()[0]
 
@@ -751,6 +837,7 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                 no_p = str(r.get("No_Pendaftaran", f"KIP2026-{str(base_idx + i + 1).zfill(4)}"))
                 res = evaluate_applicant(r, cfg)
                 col_b = "Luas Bangunan" if "Luas Bangunan" in r else "Sumber Bangunan"
+
                 cur.execute("""
                     INSERT OR REPLACE INTO calon_pendaftar (
                         no_pendaftaran, nik, nama_siswa, asal_sekolah, prodi, aktif_dtsen, desil_dtsen,
@@ -767,17 +854,49 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                     str(r.get(col_b, "-")), str(r.get("Sumber Air", "-")), str(r.get("MCK", "-")),
                     str(r.get("Prestasi Siswa", "-")), str(r.get("Jumlah Tanggungan", "-")), now_str
                 ))
+
                 cur.execute("""
-                    INSERT OR REPLACE INTO hasil_evaluasi_fdss (
-                        no_pendaftaran, skor_pakar, indeks_fuzzy, kategori_keputusan,
-                        flag_gugur, keterangan, rincian_json, evaluated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    UPDATE hasil_evaluasi_fdss
+                    SET skor_pakar = ?,
+                        indeks_fuzzy = ?,
+                        kategori_keputusan = ?,
+                        flag_gugur = ?,
+                        keterangan = ?,
+                        rincian_json = ?,
+                        evaluated_at = ?
+                    WHERE no_pendaftaran = ?
                 """, (
-                    no_p, res["Skor_Pakar"], res["Indeks_Fuzzy"], res["Kategori_Keputusan"],
-                    1 if res["Flag_Gugur"] else 0, res["Keterangan"], json.dumps(res["Detail_Poin"]), now_str
+                    res["Skor_Pakar"],
+                    res["Indeks_Fuzzy"],
+                    res["Kategori_Keputusan"],
+                    1 if res["Flag_Gugur"] else 0,
+                    res["Keterangan"],
+                    json.dumps(res["Detail_Poin"]),
+                    now_str,
+                    no_p
                 ))
+
+                if cur.rowcount == 0:
+                    cur.execute("""
+                        INSERT INTO hasil_evaluasi_fdss (
+                            no_pendaftaran, skor_pakar, indeks_fuzzy,
+                            kategori_keputusan, flag_gugur, keterangan,
+                            rincian_json, evaluated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        no_p,
+                        res["Skor_Pakar"],
+                        res["Indeks_Fuzzy"],
+                        res["Kategori_Keputusan"],
+                        1 if res["Flag_Gugur"] else 0,
+                        res["Keterangan"],
+                        json.dumps(res["Detail_Poin"]),
+                        now_str
+                    ))
+
             conn.commit()
             conn.close()
+
             st.success(f"Berhasil memproses {len(df_u)} pendaftar baru secara real-time!")
             st.rerun()
 
@@ -833,7 +952,10 @@ elif selected_portal == "🛡️ Portal Administrator":
                 terpilih = df_kandidat_siap.head(int(kuota_input))
                 now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 conn = get_db_connection()
-                conn.execute("DELETE FROM penetapan_final")
+                conn.execute(
+                    "DELETE FROM penetapan_final WHERE nomor_sk = ?",
+                    (nomor_sk_input,)
+                )
                 for _, r in terpilih.iterrows():
                     conn.execute("""
                         INSERT INTO penetapan_final (
@@ -885,14 +1007,53 @@ elif selected_portal == "🛡️ Portal Administrator":
             f_d = st.slider("Batas Minimum Dipertimbangkan", 0.10, 0.60, float(cfg["fuzzy_membership"]["dipertimbangkan_min"]))
 
         if st.button("🔄 Simpan Aturan & Hitung Ulang Seluruh Data (Tanpa Menghapus Data)", use_container_width=True):
+            versi_lama = cfg.get("last_updated", "Belum ada versi")
+
             cfg["bobot_khusus"]["aktif_dtsen"] = b_dtsen
             cfg["bobot_khusus"]["no_kip"] = b_kip
             cfg["bobot_khusus"]["no_kks"] = b_kks
             cfg["bobot_khusus"]["desil"] = {"1": d1, "2": d2, "3": d3, "4": d4}
-            cfg["fuzzy_membership"] = {"sangat_layak_min": f_sl, "layak_min": f_l, "dipertimbangkan_min": f_d}
+            cfg["fuzzy_membership"] = {
+                "sangat_layak_min": f_sl,
+                "layak_min": f_l,
+                "dipertimbangkan_min": f_d
+            }
+
             cfg["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
             with open("rules_config.json", "w", encoding="utf-8") as f:
                 json.dump(cfg, f, indent=4)
+
+            # Membuat hash konfigurasi terbaru
+            hash_konfigurasi = hashlib.sha256(
+                json.dumps(cfg, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+
+            # Mencatat perubahan aturan ke audit database
+            conn_audit = get_db_connection()
+
+            conn_audit.execute("""
+                INSERT INTO audit_rules (
+                    waktu_perubahan,
+                    nama_pengguna,
+                    versi_lama,
+                    versi_baru,
+                    hash_konfigurasi,
+                    keterangan
+                ) VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                cfg["last_updated"],
+                st.session_state.username,
+                versi_lama,
+                cfg["last_updated"],
+                hash_konfigurasi,
+                "Perubahan bobot pakar dan parameter keanggotaan fuzzy"
+            ))
+
+            conn_audit.commit()
+            conn_audit.close()
+            conn_audit.commit()
+            conn_audit.close()
 
             conn = get_db_connection()
             df_re = pd.read_sql_query("SELECT * FROM calon_pendaftar", conn)
@@ -908,11 +1069,51 @@ elif selected_portal == "🛡️ Portal Administrator":
                     "Prestasi Siswa": r["prestasi_siswa"], "Jumlah Tanggungan": r["jumlah_tanggungan"]
                 }
                 res = evaluate_applicant(mapped, cfg)
-                conn.execute("""
+                cur = conn.cursor()
+
+                cur.execute("""
                     UPDATE hasil_evaluasi_fdss
-                    SET skor_pakar = ?, indeks_fuzzy = ?, kategori_keputusan = ?, flag_gugur = ?, keterangan = ?, rincian_json = ?, evaluated_at = ?
+                    SET skor_pakar = ?,
+                        indeks_fuzzy = ?,
+                        kategori_keputusan = ?,
+                        flag_gugur = ?,
+                        keterangan = ?,
+                        rincian_json = ?,
+                        evaluated_at = ?
                     WHERE no_pendaftaran = ?
-                """, (res["Skor_Pakar"], res["Indeks_Fuzzy"], res["Kategori_Keputusan"], 1 if res["Flag_Gugur"] else 0, res["Keterangan"], json.dumps(res["Detail_Poin"]), cfg["last_updated"], r["no_pendaftaran"]))
+                """, (
+                    res["Skor_Pakar"],
+                    res["Indeks_Fuzzy"],
+                    res["Kategori_Keputusan"],
+                    1 if res["Flag_Gugur"] else 0,
+                    res["Keterangan"],
+                    json.dumps(res["Detail_Poin"]),
+                    cfg["last_updated"],
+                    r["no_pendaftaran"]
+                ))
+
+                if cur.rowcount == 0:
+                    cur.execute("""
+                        INSERT INTO hasil_evaluasi_fdss (
+                            no_pendaftaran,
+                            skor_pakar,
+                            indeks_fuzzy,
+                            kategori_keputusan,
+                            flag_gugur,
+                            keterangan,
+                            rincian_json,
+                            evaluated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        r["no_pendaftaran"],
+                        res["Skor_Pakar"],
+                        res["Indeks_Fuzzy"],
+                        res["Kategori_Keputusan"],
+                        1 if res["Flag_Gugur"] else 0,
+                        res["Keterangan"],
+                        json.dumps(res["Detail_Poin"]),
+                        cfg["last_updated"]
+                    ))
             conn.commit()
             conn.close()
             st.success("Seluruh data pendaftar yang sudah masuk berhasil dievaluasi ulang secara real-time!")

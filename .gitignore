@@ -1,15 +1,21 @@
+
+# Database
 *.db
-*.db-shm
-*.db-wal
 *.sqlite
 *.sqlite3
+
+# Data pribadi dan hasil evaluasi
+*.xlsx
+Ringkasan_Evaluasi_FDSS.json
+
+# Backup
 *.bak
-.env
-.streamlit/secrets.toml
+*.backup
+
+# Python
 __pycache__/
 *.pyc
-*.pdf
-*.jpg
-*.jpeg
-*.png
-*.log
+
+# Environment
+.env
+.venv/

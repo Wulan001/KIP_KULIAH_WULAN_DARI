@@ -427,49 +427,90 @@ def public_portal(section=None):
         "Universitas Lembah Dempo."
     )
 
+    
     # TOTAL PENDAFTAR
     total_pendaftar = count("calon_pendaftar")
 
     # BERKAS TERVERIFIKASI
-berkas_terverifikasi = 0
+    berkas_terverifikasi = 0
 
-con_check = connect()
+    con_check = connect()
 
-try:
-    has_verification = (
-        "status_verifikasi" in cols(
-            con_check,
-            "calon_pendaftar"
+    try:
+        has_verification = (
+            "status_verifikasi" in cols(
+                con_check,
+                "calon_pendaftar"
+            )
         )
-    )
-finally:
-    con_check.close()
+    finally:
+        con_check.close()
 
-if has_verification:
-    hasil_verifikasi = df_query("""
-        SELECT COUNT(*) AS jumlah
-        FROM calon_pendaftar
-        WHERE LOWER(TRIM(status_verifikasi)) = 'terverifikasi'
-    """)
+    if has_verification:
+        hasil_verifikasi = df_query("""
+            SELECT COUNT(*) AS jumlah
+            FROM calon_pendaftar
+            WHERE LOWER(TRIM(status_verifikasi)) = 'terverifikasi'
+        """)
 
-    berkas_terverifikasi = int(
-        hasil_verifikasi.iloc[0]["jumlah"]
-    )
+        berkas_terverifikasi = int(
+            hasil_verifikasi.iloc[0]["jumlah"]
+        )
 
-# PENERIMA DITETAPKAN SK
-penerima_sk = 0
+    # PENERIMA DITETAPKAN SK
+    penerima_sk = 0
 
-if "penetapan_final" in T:
-    hasil_sk = df_query("""
-        SELECT COUNT(*) AS jumlah
-        FROM penetapan_final
-        WHERE UPPER(TRIM(status_penetapan)) = 'DITETAPKAN'
-    """)
+    if "penetapan_final" in T:
+        con_check = connect()
 
-    penerima_sk = int(
-        hasil_sk.iloc[0]["jumlah"]
-    )
+        try:
+            has_status = (
+                "status_penetapan" in cols(
+                    con_check,
+                    "penetapan_final"
+                )
+            )
+        finally:
+            con_check.close()
 
+        if has_status:
+            hasil_sk = df_query("""
+                SELECT COUNT(*) AS jumlah
+                FROM penetapan_final
+                WHERE UPPER(TRIM(status_penetapan)) = 'DITETAPKAN'
+            """)
+
+            penerima_sk = int(
+                hasil_sk.iloc[0]["jumlah"]
+            )
+
+        # PROGRAM STUDI TERLIBAT
+    program_studi = 0
+
+    con_check = connect()
+
+    try:
+        has_prodi = (
+            "prodi" in cols(
+                con_check,
+                "calon_pendaftar"
+            )
+        )
+    finally:
+        con_check.close()
+
+    if has_prodi:
+        hasil_prodi = df_query("""
+            SELECT COUNT(DISTINCT TRIM(prodi)) AS jumlah
+            FROM calon_pendaftar
+            WHERE prodi IS NOT NULL
+            AND TRIM(prodi) <> ''
+        """)
+
+        program_studi = int(
+            hasil_prodi.iloc[0]["jumlah"]
+        )
+        
     # KARTU STATISTIK
     a, b, c, d = st.columns(4)
 
@@ -478,22 +519,31 @@ if "penetapan_final" in T:
     c.metric("PENERIMA DITETAPKAN SK", penerima_sk)
     d.metric("PROGRAM STUDI TERLIBAT", program_studi)
 
-
-    # ========================================================
     # NAVIGASI INFORMASI PUBLIK
-    # ========================================================
     x, y, z = st.columns([1.15, 1.15, 1])
 
-    if x.button("🏆 Pengumuman Hasil Penetapan Final (SK)", use_container_width=True):
+    if x.button(
+        "🏆 Pengumuman Hasil Penetapan Final (SK)",
+        use_container_width=True
+    ):
         st.session_state.public_section = "pengumuman"
 
-    if y.button("📊 Visualisasi & Penjelasan Detail Analisis Data", use_container_width=True):
+    if y.button(
+        "📊 Visualisasi & Penjelasan Detail Analisis Data",
+        use_container_width=True
+    ):
         st.session_state.public_section = "visualisasi"
 
-    if z.button("🔎 Cek Status Kelulusan Cepat", use_container_width=True):
+    if z.button(
+        "🔎 Cek Status Kelulusan Cepat",
+        use_container_width=True
+    ):
         st.session_state.public_section = "cek_status"
 
-    section = st.session_state.get("public_section", "pengumuman")
+    section = st.session_state.get(
+        "public_section",
+        "pengumuman"
+    )
 
     st.divider()
 

@@ -1,14 +1,15 @@
-__pycache__/
-*.pyc
-.env
-.streamlit/secrets.toml
-
-# Database dan data pribadi
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 *.bak
-
-# File sementara
+.env
+.streamlit/secrets.toml
+__pycache__/
+*.pyc
+*.pdf
+*.jpg
+*.jpeg
+*.png
 *.log
-.ipynb_checkpoints/

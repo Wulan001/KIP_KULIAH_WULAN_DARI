@@ -350,7 +350,7 @@ if selected_portal == "🌐 Publikasi Umum & Analitik Data":
                 fig_prodi.update_traces(textposition="inside", textinfo="percent+label")
                 st.plotly_chart(fig_prodi, use_container_width=True)
                 with st.expander("📖 Penjelasan Detail Grafik 1 (Sebaran Program Studi)", expanded=True):
-                    st.markdown(f"""
+                    st.markdown(r"""
                     * **Temuan Utama:** Dari total **{total_n} pendaftar**, Program Studi **{top_prodi}** memiliki konsentrasi peminat tertinggi sebesar **{prodi_counts.iloc[0]} mahasiswa ({top_prodi_pct}%)**.
                     * **Implikasi Alokasi Kuota:** Distribusi ini menjadi dasar pertimbangan bagi Wakil Rektor Bidang Kemahasiswaan dan Admin Seleksi dalam memproporsikan kuota penetapan final agar merata di seluruh program studi Universitas Lembah Dempo.
                     """)
@@ -379,13 +379,13 @@ if selected_portal == "🌐 Publikasi Umum & Analitik Data":
                     labels={"indeks_fuzzy": "Indeks Kelayakan Fuzzy (0.00 - 1.00)", "count": "Frekuensi"},
                     color_discrete_sequence=px.colors.qualitative.Prism
                 )
-                fig_hist.add_vline(x=cfg["fuzzy_membership"]["layak_min"], line_dash="dash", line_color="#DC2626", annotation_text="Batas Layak")
-                fig_hist.add_vline(x=cfg["fuzzy_membership"]["sangat_layak_min"], line_dash="dot", line_color="#059669", annotation_text="Sangat Layak")
+                fig_hist.add_vline(x=cfg["fuzzy_membership"]["ambang_kategori"]["layak_min"], line_dash="dash", line_color="#DC2626", annotation_text="Batas Layak")
+                fig_hist.add_vline(x=cfg["fuzzy_membership"]["ambang_kategori"]["sangat_layak_min"], line_dash="dot", line_color="#059669", annotation_text="Sangat Layak")
                 st.plotly_chart(fig_hist, use_container_width=True)
                 with st.expander("📖 Penjelasan Detail Grafik 3 (Statistik Defuzzifikasi)", expanded=True):
                     st.markdown(f"""
                     * **Ukuran Pemusatan & Sebaran:** Nilai rata-rata (*Mean*) Indeks Kelayakan Fuzzy seluruh pendaftar adalah **{mean_fuzzy}** dengan nilai tengah (*Median*) **{median_fuzzy}** dan simpangan baku (*Std. Dev*) **{std_fuzzy}**.
-                    * **Tingkat Kelayakan:** Sebanyak **{layak_total} mahasiswa ({layak_pct}%)** melampaui garis ambang batas minimal kelayakan (`μ ≥ {cfg['fuzzy_membership']['layak_min']}`), sedangkan pendaftar dengan indeks `0.00` merupakan kelompok yang tereliminasi pada tahap *crisp filtering* (Desil 5–10).
+                    * **Tingkat Kelayakan:** Sebanyak **{layak_total} mahasiswa ({layak_pct}%)** melampaui garis ambang batas minimal kelayakan (`μ ≥ {cfg['fuzzy_membership']['ambang_kategori']['layak_min']}`), sedangkan pendaftar dengan indeks `0.00` merupakan kelompok yang tereliminasi pada tahap *crisp filtering* (Desil 5–10).
                     """)
 
             with c_g4:
@@ -432,7 +432,7 @@ if selected_portal == "🌐 Publikasi Umum & Analitik Data":
                 )
                 st.plotly_chart(fig_mf, use_container_width=True)
                 with st.expander("📖 Penjelasan Detail Grafik 6 (Model Matematis Fuzzy)", expanded=True):
-                    st.markdown("""
+                    st.markdown(r"""
                     * **Representasi Kurva Trapesium & Bahu:** Grafik ini memodelkan fungsi keanggotaan $\mu(x)$ yang mentransformasikan skor pakar (*crisp*) menjadi derajat keanggotaan linguistik pada rentang $[0, 1]$.
                     * **Zona Transisi (*Overlapping Region*):** Area perpotongan antar-kurva menangani ketidakpastian (*ambiguity*) pada batas nilai antar-kriteria sosial ekonomi, sehingga keputusan sistem lebih fleksibel dan adil dibandingkan sistem *cut-off* biner konvensional.
                     """)
@@ -1006,9 +1006,9 @@ elif selected_portal == "🛡️ Portal Administrator":
             d3 = st.number_input("Bobot Desil 3", value=int(cfg["bobot_khusus"]["desil"]["3"]))
             d4 = st.number_input("Bobot Desil 4", value=int(cfg["bobot_khusus"]["desil"]["4"]))
         with c_cfg2:
-            f_sl = st.slider("Batas Minimum Sangat Layak", 0.50, 0.95, float(cfg["fuzzy_membership"]["sangat_layak_min"]))
-            f_l = st.slider("Batas Minimum Layak", 0.30, 0.80, float(cfg["fuzzy_membership"]["layak_min"]))
-            f_d = st.slider("Batas Minimum Dipertimbangkan", 0.10, 0.60, float(cfg["fuzzy_membership"]["dipertimbangkan_min"]))
+            f_sl = st.slider("Batas Minimum Sangat Layak", 0.50, 0.95, float(cfg["fuzzy_membership"]["ambang_kategori"]["sangat_layak_min"]))
+            f_l = st.slider("Batas Minimum Layak", 0.30, 0.80, float(cfg["fuzzy_membership"]["ambang_kategori"]["layak_min"]))
+            f_d = st.slider("Batas Minimum Dipertimbangkan", 0.10, 0.60, float(cfg["fuzzy_membership"]["ambang_kategori"]["dipertimbangkan_min"]))
 
             urutan_fuzzy_valid = (
                 0 <= f_d <= f_l <= f_sl <= 1
@@ -1040,11 +1040,14 @@ elif selected_portal == "🛡️ Portal Administrator":
                     }
 
                     cfg.setdefault("fuzzy_membership", {})
-                    cfg["fuzzy_membership"].update({
+                    cfg["fuzzy_membership"].setdefault("ambang_kategori", {})
+
+                    cfg["fuzzy_membership"]["ambang_kategori"].update({
                         "sangat_layak_min": f_sl,
                         "layak_min": f_l,
                         "dipertimbangkan_min": f_d
                     })
+
 
                     cfg["last_updated"] = datetime.now().strftime(
                         "%Y-%m-%d %H:%M:%S"

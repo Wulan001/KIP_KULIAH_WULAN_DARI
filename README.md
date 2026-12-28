@@ -1,13 +1,3 @@
-# SPK KIP Kuliah - FDSS
+# SPK KIP Kuliah Universitas Lembah Dempo (Metode FDSS)
 
-Universitas Lembah Dempo.
-
-File aplikasi: app.py, fdss_engine.py, rules_config.json, requirements.txt.
-
-Jalankan lokal: `pip install -r requirements.txt` lalu `streamlit run app.py`.
-
-Database SQLite tidak ditimpa otomatis oleh generator.
-
-Jangan unggah database yang berisi data pribadi ke GitHub publik.
-
-Catatan: SQLite pada filesystem Streamlit Cloud tidak dijamin persisten setelah restart atau redeploy.
+Aplikasi Web Sistem Pendukung Keputusan KIP Kuliah berbasis Fuzzy Decision Support System dengan Database Relasional Real-Time dan 4 Portal Antarmuka Khusus.

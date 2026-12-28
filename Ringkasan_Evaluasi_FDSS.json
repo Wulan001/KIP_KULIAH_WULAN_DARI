@@ -1,0 +1,23 @@
+{
+    "nama_sistem": "Sistem Pendukung Keputusan KIP Kuliah",
+    "institusi": "Universitas Lembah Dempo",
+    "versi_konfigurasi": "4.0.0-UAS",
+    "waktu_evaluasi": "2026-12-28 01:52:30",
+    "jumlah_pendaftar": 80,
+    "jumlah_memenuhi_syarat": 64,
+    "jumlah_gugur_administratif": 16,
+    "jumlah_data_jarak_tersedia": 0,
+    "jumlah_data_jarak_belum_tersedia": 80,
+    "jumlah_data_jarak_di_luar_rentang": 0,
+    "distribusi_kelayakan": {
+        "SANGAT LAYAK": 45,
+        "LAYAK": 34,
+        "DIPERTIMBANGKAN": 1
+    },
+    "skor_minimum_teoretis": 0,
+    "skor_maksimum_teoretis": 840.0,
+    "metode_fuzzy": "Mamdani",
+    "metode_defuzzifikasi": "Centroid",
+    "resolusi_defuzzifikasi": 1001,
+    "status_database": "Akan disimpan pada Tahap 5"
+}

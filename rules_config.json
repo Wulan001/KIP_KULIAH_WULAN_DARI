@@ -1,267 +1,267 @@
 {
-  "version": "4.0.0-UAS",
-  "institution": "Universitas Lembah Dempo",
-  "project": "Sistem Pendukung Keputusan KIP Kuliah",
-  "last_updated": "2026-12-28 00:39:55",
-  "bobot_khusus": {
-    "aktif_dtsen": 100,
-    "no_kip": 100,
-    "no_kks": 100,
-    "desil": {
-      "1": 150,
-      "2": 100,
-      "3": 70,
-      "4": 30
+    "version": "4.0.0-UAS",
+    "institution": "Universitas Lembah Dempo",
+    "project": "Sistem Pendukung Keputusan KIP Kuliah",
+    "last_updated": "2026-12-28 01:52:29",
+    "bobot_khusus": {
+        "aktif_dtsen": 100,
+        "no_kip": 100,
+        "no_kks": 100,
+        "desil": {
+            "1": 150,
+            "2": 100,
+            "3": 70,
+            "4": 30
+        }
+    },
+    "bobot_prioritas_umum": {
+        "P1": 30,
+        "P2": 25,
+        "P3": 20,
+        "P4": 15,
+        "P5": 10,
+        "P6": 5
+    },
+    "fuzzy_membership": {
+        "kurang_layak_min": 0.0,
+        "dipertimbangkan_min": 0.4,
+        "layak_min": 0.55,
+        "sangat_layak_min": 0.75
+    },
+    "jarak_pusat_kota": {
+        "column": "Jarak Pusat Kota (KM)",
+        "min_km": 1,
+        "max_km": 60,
+        "unit": "KM",
+        "bands": [
+            {
+                "min": 30,
+                "max": 60,
+                "min_inclusive": false,
+                "max_inclusive": true,
+                "priority": "P1"
+            },
+            {
+                "min": 20,
+                "max": 30,
+                "min_inclusive": false,
+                "max_inclusive": true,
+                "priority": "P2"
+            },
+            {
+                "min": 10,
+                "max": 20,
+                "min_inclusive": false,
+                "max_inclusive": true,
+                "priority": "P3"
+            },
+            {
+                "min": 5,
+                "max": 10,
+                "min_inclusive": true,
+                "max_inclusive": true,
+                "priority": "P4"
+            },
+            {
+                "min": 1,
+                "max": 5,
+                "min_inclusive": true,
+                "max_inclusive": false,
+                "priority": "P5"
+            }
+        ]
+    },
+    "dimensi_fuzzy": {
+        "C1": {
+            "nama": "Administrasi dan Desil DTSEN",
+            "kriteria": [
+                "Aktif DTSEN",
+                "Desil DTSEN",
+                "No. KIP",
+                "No. KKS"
+            ]
+        },
+        "C2": {
+            "nama": "Kerentanan Ekonomi Orang Tua",
+            "kriteria": [
+                "Pekerjaan Ayah",
+                "Pekerjaan Ibu",
+                "Penghasilan Ayah",
+                "Penghasilan Ibu"
+            ]
+        },
+        "C3": {
+            "nama": "Kondisi Fisik Hunian dan Sanitasi",
+            "kriteria": [
+                "Kepemilikan Rumah",
+                "Sumber Listrik",
+                "Luas Tanah",
+                "Luas Bangunan",
+                "Sumber Air",
+                "MCK"
+            ]
+        },
+        "C4": {
+            "nama": "Beban Tanggungan, Prestasi, dan Jarak Wilayah",
+            "kriteria": [
+                "Jumlah Tanggungan",
+                "Prestasi Siswa",
+                "Jarak Pusat Kota (KM)"
+            ]
+        }
+    },
+    "fuzzy_engine": {
+        "universe_min": 0.0,
+        "universe_max": 100.0,
+        "resolution": 1001,
+        "input_sets": {
+            "rendah": {
+                "type": "trapezoid",
+                "params": [
+                    0,
+                    0,
+                    20,
+                    45
+                ]
+            },
+            "sedang": {
+                "type": "triangle",
+                "params": [
+                    25,
+                    50,
+                    75
+                ]
+            },
+            "tinggi": {
+                "type": "trapezoid",
+                "params": [
+                    55,
+                    80,
+                    100,
+                    100
+                ]
+            }
+        },
+        "output_sets": {
+            "kurang_layak": {
+                "type": "trapezoid",
+                "params": [
+                    0,
+                    0,
+                    20,
+                    45
+                ]
+            },
+            "dipertimbangkan": {
+                "type": "triangle",
+                "params": [
+                    25,
+                    50,
+                    75
+                ]
+            },
+            "layak": {
+                "type": "triangle",
+                "params": [
+                    50,
+                    72,
+                    90
+                ]
+            },
+            "sangat_layak": {
+                "type": "trapezoid",
+                "params": [
+                    75,
+                    90,
+                    100,
+                    100
+                ]
+            }
+        }
+    },
+    "defuzzification": {
+        "method": "centroid",
+        "output_min": 0,
+        "output_max": 100,
+        "resolution": 1001
+    },
+    "ranking_config": {
+        "primary_sort": {
+            "column": "Indeks_Fuzzy",
+            "order": "descending"
+        },
+        "secondary_sort": {
+            "column": "Skor_Pakar",
+            "order": "descending"
+        },
+        "tie_breaking": [
+            "Indeks_Fuzzy",
+            "Skor_Pakar",
+            "Jumlah_Data_Tidak_Lengkap",
+            "No_Pendaftaran"
+        ],
+        "ranking_method": "min",
+        "disqualification": {
+            "enabled": true,
+            "column": "Desil DTSEN",
+            "excluded_values": [
+                5,
+                6,
+                7,
+                8,
+                9,
+                10
+            ],
+            "status": "GUGUR ADMINISTRATIF"
+        }
+    },
+    "database_config": {
+        "engine": "sqlite",
+        "database_name": "fdss_kip.db",
+        "journal_mode": "WAL",
+        "synchronous": "NORMAL",
+        "foreign_keys": true,
+        "batch_re_evaluation": true,
+        "audit_trail": true,
+        "tables": {
+            "applicants": "data_pendaftar",
+            "results": "hasil_evaluasi_fdss",
+            "audit": "audit_trail",
+            "config_history": "config_history",
+            "nomination": "calon_penerima",
+            "final_decision": "penetapan_final"
+        },
+        "audit_fields": [
+            "user",
+            "action",
+            "record_id",
+            "old_value",
+            "new_value",
+            "timestamp"
+        ]
+    },
+    "score_config": {
+        "minimum_score": 0,
+        "special_components": [
+            "aktif_dtsen",
+            "desil",
+            "no_kip",
+            "no_kks"
+        ],
+        "priority_components": {
+            "Pekerjaan Ayah": 1,
+            "Pekerjaan Ibu": 1,
+            "Penghasilan Ayah": 1,
+            "Penghasilan Ibu": 1,
+            "Kepemilikan Rumah": 1,
+            "Sumber Listrik": 1,
+            "Luas Tanah": 1,
+            "Luas Bangunan": 1,
+            "Sumber Air": 1,
+            "MCK": 1,
+            "Prestasi Siswa": 1,
+            "Jumlah Tanggungan": 1,
+            "Jarak Pusat Kota (KM)": 1
+        }
     }
-  },
-  "bobot_prioritas_umum": {
-    "P1": 30,
-    "P2": 25,
-    "P3": 20,
-    "P4": 15,
-    "P5": 10,
-    "P6": 5
-  },
-  "fuzzy_membership": {
-    "kurang_layak_min": 0.0,
-    "dipertimbangkan_min": 0.4,
-    "layak_min": 0.55,
-    "sangat_layak_min": 0.75
-  },
-  "jarak_pusat_kota": {
-    "column": "Jarak Pusat Kota (KM)",
-    "min_km": 1,
-    "max_km": 60,
-    "unit": "KM",
-    "bands": [
-      {
-        "min": 30,
-        "max": 60,
-        "min_inclusive": false,
-        "max_inclusive": true,
-        "priority": "P1"
-      },
-      {
-        "min": 20,
-        "max": 30,
-        "min_inclusive": false,
-        "max_inclusive": true,
-        "priority": "P2"
-      },
-      {
-        "min": 10,
-        "max": 20,
-        "min_inclusive": false,
-        "max_inclusive": true,
-        "priority": "P3"
-      },
-      {
-        "min": 5,
-        "max": 10,
-        "min_inclusive": true,
-        "max_inclusive": true,
-        "priority": "P4"
-      },
-      {
-        "min": 1,
-        "max": 5,
-        "min_inclusive": true,
-        "max_inclusive": false,
-        "priority": "P5"
-      }
-    ]
-  },
-  "dimensi_fuzzy": {
-    "C1": {
-      "nama": "Administrasi dan Desil DTSEN",
-      "kriteria": [
-        "Aktif DTSEN",
-        "Desil DTSEN",
-        "No. KIP",
-        "No. KKS"
-      ]
-    },
-    "C2": {
-      "nama": "Kerentanan Ekonomi Orang Tua",
-      "kriteria": [
-        "Pekerjaan Ayah",
-        "Pekerjaan Ibu",
-        "Penghasilan Ayah",
-        "Penghasilan Ibu"
-      ]
-    },
-    "C3": {
-      "nama": "Kondisi Fisik Hunian dan Sanitasi",
-      "kriteria": [
-        "Kepemilikan Rumah",
-        "Sumber Listrik",
-        "Luas Tanah",
-        "Luas Bangunan",
-        "Sumber Air",
-        "MCK"
-      ]
-    },
-    "C4": {
-      "nama": "Beban Tanggungan, Prestasi, dan Jarak Wilayah",
-      "kriteria": [
-        "Jumlah Tanggungan",
-        "Prestasi Siswa",
-        "Jarak Pusat Kota (KM)"
-      ]
-    }
-  },
-  "fuzzy_engine": {
-    "universe_min": 0.0,
-    "universe_max": 100.0,
-    "resolution": 1001,
-    "input_sets": {
-      "rendah": {
-        "type": "trapezoid",
-        "params": [
-          0,
-          0,
-          20,
-          45
-        ]
-      },
-      "sedang": {
-        "type": "triangle",
-        "params": [
-          25,
-          50,
-          75
-        ]
-      },
-      "tinggi": {
-        "type": "trapezoid",
-        "params": [
-          55,
-          80,
-          100,
-          100
-        ]
-      }
-    },
-    "output_sets": {
-      "kurang_layak": {
-        "type": "trapezoid",
-        "params": [
-          0,
-          0,
-          20,
-          45
-        ]
-      },
-      "dipertimbangkan": {
-        "type": "triangle",
-        "params": [
-          25,
-          50,
-          75
-        ]
-      },
-      "layak": {
-        "type": "triangle",
-        "params": [
-          50,
-          72,
-          90
-        ]
-      },
-      "sangat_layak": {
-        "type": "trapezoid",
-        "params": [
-          75,
-          90,
-          100,
-          100
-        ]
-      }
-    }
-  },
-  "defuzzification": {
-    "method": "centroid",
-    "output_min": 0,
-    "output_max": 100,
-    "resolution": 1001
-  },
-  "ranking_config": {
-    "primary_sort": {
-      "column": "Indeks_Fuzzy",
-      "order": "descending"
-    },
-    "secondary_sort": {
-      "column": "Skor_Pakar",
-      "order": "descending"
-    },
-    "tie_breaking": [
-      "Indeks_Fuzzy",
-      "Skor_Pakar",
-      "Jumlah_Data_Tidak_Lengkap",
-      "No_Pendaftaran"
-    ],
-    "ranking_method": "min",
-    "disqualification": {
-      "enabled": true,
-      "column": "Desil DTSEN",
-      "excluded_values": [
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-      ],
-      "status": "GUGUR ADMINISTRATIF"
-    }
-  },
-  "database_config": {
-    "engine": "sqlite",
-    "database_name": "fdss_kip.db",
-    "journal_mode": "WAL",
-    "synchronous": "NORMAL",
-    "foreign_keys": true,
-    "batch_re_evaluation": true,
-    "audit_trail": true,
-    "tables": {
-      "applicants": "data_pendaftar",
-      "results": "hasil_evaluasi_fdss",
-      "audit": "audit_trail",
-      "config_history": "config_history",
-      "nomination": "calon_penerima",
-      "final_decision": "penetapan_final"
-    },
-    "audit_fields": [
-      "user",
-      "action",
-      "record_id",
-      "old_value",
-      "new_value",
-      "timestamp"
-    ]
-  },
-  "score_config": {
-    "minimum_score": 0,
-    "special_components": [
-      "aktif_dtsen",
-      "desil",
-      "no_kip",
-      "no_kks"
-    ],
-    "priority_components": {
-      "Pekerjaan Ayah": 1,
-      "Pekerjaan Ibu": 1,
-      "Penghasilan Ayah": 1,
-      "Penghasilan Ibu": 1,
-      "Kepemilikan Rumah": 1,
-      "Sumber Listrik": 1,
-      "Luas Tanah": 1,
-      "Luas Bangunan": 1,
-      "Sumber Air": 1,
-      "MCK": 1,
-      "Prestasi Siswa": 1,
-      "Jumlah Tanggungan": 1,
-      "Jarak Pusat Kota (KM)": 1
-    }
-  }
 }

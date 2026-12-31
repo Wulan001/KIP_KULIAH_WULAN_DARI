@@ -78,7 +78,8 @@ st.markdown("""
 # ==============================================================================
 # DATABASE RELASIONAL REAL-TIME (5 TABEL + WAL MODE)
 # ==============================================================================
-DB_FILE = "data_kip_persisten.db"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_FILE = os.path.join(BASE_DIR, "data_kip_persisten.db")
 
 def hash_pwd(pwd):
     return hashlib.sha256(pwd.encode("utf-8")).hexdigest()
@@ -766,25 +767,63 @@ elif selected_portal == "📋 Portal Operator Seleksi":
 
                 if status_v == "Terverifikasi" and pd.notna(row_sel["flag_gugur"]) and int(row_sel["flag_gugur"]) == 0:
 
+
                     # Hitung posisi kandidat berdasarkan urutan FDSS
+                    # Hanya kandidat valid dan dari program studi yang sama.
                     df_peringkat = df_all_op[
-                        (df_all_op["flag_gugur"] == 0)
+                        (pd.to_numeric(df_all_op["flag_gugur"], errors="coerce") == 0)
                         & (df_all_op["prodi"] == row_sel["prodi"])
                     ].copy()
 
+                    # Pastikan nilai penilaian bertipe numerik.
+                    df_peringkat["indeks_fuzzy"] = pd.to_numeric(
+                        df_peringkat["indeks_fuzzy"],
+                        errors="coerce"
+                    )
+
+                    df_peringkat["skor_pakar"] = pd.to_numeric(
+                        df_peringkat["skor_pakar"],
+                        errors="coerce"
+                    )
+
+                    # Kandidat yang belum mempunyai hasil evaluasi tidak diberi peringkat.
+                    df_peringkat = df_peringkat.dropna(
+                        subset=["indeks_fuzzy", "skor_pakar"]
+                    )
+
+                    # Urutkan berdasarkan Indeks Fuzzy, Skor Pakar,
+                    # kemudian Nomor Pendaftaran sebagai pengurutan tambahan.
                     df_peringkat = df_peringkat.sort_values(
                         by=["indeks_fuzzy", "skor_pakar", "no_pendaftaran"],
                         ascending=[False, False, True]
                     ).reset_index(drop=True)
 
-                    df_peringkat["peringkat_fdss"] = range(1, len(df_peringkat) + 1)
+                    # Peringkat menggunakan metode minimum.
+                    # Kandidat dengan Indeks Fuzzy sama mendapatkan peringkat sama.
+                    df_peringkat["peringkat_fdss"] = (
+                        df_peringkat["indeks_fuzzy"]
+                        .rank(method="min", ascending=False)
+                        .astype(int)
+                    )
+
+                    # Pastikan kandidat yang sedang diproses memiliki peringkat.
+                    baris_kandidat = df_peringkat[
+                        df_peringkat["no_pendaftaran"] == pilih_id
+                    ]
+
+                    if baris_kandidat.empty:
+                        conn.rollback()
+                        conn.close()
+                        st.error(
+                            "Kandidat tidak dapat diberi peringkat karena "
+                            "hasil evaluasi FDSS tidak tersedia atau tidak valid."
+                        )
+                        st.stop()
 
                     peringkat_kandidat = int(
-                        df_peringkat.loc[
-                            df_peringkat["no_pendaftaran"] == pilih_id,
-                            "peringkat_fdss"
-                        ].iloc[0]
+                        baris_kandidat["peringkat_fdss"].iloc[0]
                     )
+
 
                     conn.execute("""
                         INSERT OR REPLACE INTO calon_penerima (
@@ -1053,16 +1092,62 @@ elif selected_portal == "🛡️ Portal Administrator":
                         "%Y-%m-%d %H:%M:%S"
                     )
 
-                    # Backup database sebelum aturan baru diterapkan.
-                    os.makedirs("05_SISTEM_UPDATE_AMAN/backup_otomatis", exist_ok=True)
-                    backup_name = "Backup_Sebelum_Update_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".db"
-                    backup_path = os.path.join("05_SISTEM_UPDATE_AMAN/backup_otomatis", backup_name)
+                    # Backup database dan konfigurasi sebelum update.
+                    import shutil
+
+                    UPDATE_DIR = os.path.abspath(
+                        os.path.join(
+                            os.path.dirname(DB_FILE),
+                            "..",
+                            "05_SISTEM_UPDATE_AMAN"
+                        )
+                    )
+
+                    BACKUP_DIR = os.path.join(
+                        UPDATE_DIR,
+                        "backup_otomatis"
+                    )
+
+                    os.makedirs(BACKUP_DIR, exist_ok=True)
+
+                    waktu_backup = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+                    backup_name = (
+                        "Backup_Sebelum_Update_"
+                        + waktu_backup + ".db"
+                    )
+
+                    backup_path = os.path.join(
+                        BACKUP_DIR,
+                        backup_name
+                    )
+
                     if os.path.exists(DB_FILE):
                         src_conn = sqlite3.connect(DB_FILE)
                         dst_conn = sqlite3.connect(backup_path)
-                        src_conn.backup(dst_conn)
-                        dst_conn.close()
-                        src_conn.close()
+
+                        try:
+                            src_conn.backup(dst_conn)
+                            hasil_integritas = dst_conn.execute(
+                                "PRAGMA integrity_check"
+                            ).fetchone()[0]
+
+                            if hasil_integritas != "ok":
+                                raise RuntimeError(
+                                    "Backup database tidak lolos integrity check."
+                                )
+                        finally:
+                            dst_conn.close()
+                            src_conn.close()
+
+                    # Cadangkan konfigurasi lama sebelum ditimpa.
+                    if os.path.exists(CONFIG_FILE):
+                        config_backup = os.path.join(
+                            BACKUP_DIR,
+                            "rules_config_sebelum_update_"
+                            + waktu_backup + ".json"
+                        )
+                        shutil.copy2(CONFIG_FILE, config_backup)
 
                     versi_lama = str(cfg.get("version", cfg.get("identitas_sistem", {}).get("version", "tidak diketahui")))
                     cfg["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1097,7 +1182,7 @@ elif selected_portal == "🛡️ Portal Administrator":
                                 "MCK": r["mck"],
                                 "Prestasi Siswa": r["prestasi_siswa"],
                                 "Jumlah Tanggungan": r["jumlah_tanggungan"],
-                                "Jarak Pusat Kota (KM)": r["jarak_pusat_kota"]
+                                "Jarak Pusat Kota (KM)": r["jarak_pusat_kota_km"]
                             }
 
                             res = evaluate_applicant(mapped, cfg)
@@ -1125,6 +1210,84 @@ elif selected_portal == "🛡️ Portal Administrator":
                                 json.dumps(res["Detail_Poin"]),
                                 cfg["last_updated"]
                             ))
+
+                                                # ==================================================
+                        # SINKRONISASI HASIL BATCH RE-EVALUATION
+                        # DENGAN TABEL CALON_PENERIMA
+                        # ==================================================
+
+
+                        # Ambil nominasi yang masih valid.
+                        df_nom_re = pd.read_sql_query("""
+                            SELECT
+                                c.no_pendaftaran,
+                                c.prodi,
+                                e.indeks_fuzzy,
+                                e.skor_pakar
+                            FROM calon_penerima c
+                            INNER JOIN calon_pendaftar p
+                                ON c.no_pendaftaran = p.no_pendaftaran
+                            INNER JOIN hasil_evaluasi_fdss e
+                                ON c.no_pendaftaran = e.no_pendaftaran
+                            WHERE p.status_verifikasi = 'Terverifikasi'
+                              AND COALESCE(e.flag_gugur, 1) = 0
+                        """, conn)
+
+                        # Perbarui nilai dan peringkat per program studi.
+                        if not df_nom_re.empty:
+                            df_nom_re["indeks_fuzzy"] = pd.to_numeric(
+                                df_nom_re["indeks_fuzzy"],
+                                errors="coerce"
+                            )
+                            df_nom_re["skor_pakar"] = pd.to_numeric(
+                                df_nom_re["skor_pakar"],
+                                errors="coerce"
+                            )
+
+                            df_nom_re = df_nom_re.dropna(
+                                subset=["indeks_fuzzy", "skor_pakar"]
+                            )
+
+                            for prodi, grup in df_nom_re.groupby(
+                                "prodi",
+                                dropna=False
+                            ):
+                                grup = grup.sort_values(
+                                    by=[
+                                        "indeks_fuzzy",
+                                        "skor_pakar",
+                                        "no_pendaftaran"
+                                    ],
+                                    ascending=[False, False, True]
+                                ).copy()
+
+                                # Peringkat berdasarkan dua kriteria:
+                                # Indeks_Fuzzy DESC, Skor_Pakar DESC.
+                                # Pendaftaran digunakan sebagai urutan deterministik.
+                                grup["_posisi_urut"] = range(
+                                    1, len(grup) + 1
+                                )
+
+                                grup["peringkat_baru"] = (
+                                    grup.groupby(
+                                        ["indeks_fuzzy", "skor_pakar"],
+                                        sort=False
+                                    )["_posisi_urut"]
+                                    .transform("min")
+                                    .astype(int)
+                                )
+
+                                for _, kandidat in grup.iterrows():
+                                    conn.execute("""
+                                        UPDATE calon_penerima
+                                        SET indeks_fuzzy = ?,
+                                            peringkat_prodi = ?
+                                        WHERE no_pendaftaran = ?
+                                    """, (
+                                        float(kandidat["indeks_fuzzy"]),
+                                        int(kandidat["peringkat_baru"]),
+                                        kandidat["no_pendaftaran"]
+                                    ))
 
                         conn.execute("""
                             INSERT INTO audit_rules (

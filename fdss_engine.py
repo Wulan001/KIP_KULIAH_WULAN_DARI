@@ -251,16 +251,59 @@ def evaluate_applicant(row, cfg):
                 "Flag_Gugur":True,"Keterangan":"; ".join(errors),"Detail_Poin":detail,
                 "Skor_Dimensi":{k:detail[k] for k in ["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"]}}
 
-    # Batas normalisasi dimensi yang digunakan pada Tahap 4.
-    bounds = [(30.0,450.0),(40.0,120.0),(60.0,180.0),(20.0,90.0)]
-    raw_dims = [sum(dim1_parts),sum(dim2_parts),sum(dim3_parts),sum(dim4_parts)]
-    normalized = [float(np.clip((v-lo)/(hi-lo),0.0,1.0)) for v,(lo,hi) in zip(raw_dims,bounds)]
+    # Dynamic Min-Max Normalization berdasarkan konfigurasi aktif.
+    normalisasi_cfg = cfg.get("normalisasi_skor", {})
+    if normalisasi_cfg.get("aktif", True):
+        bk = cfg["bobot_khusus"]
+        bu = cfg["bobot_prioritas_umum"]
+
+        p1_p5 = [float(bu[f"P{i}"]) for i in range(1, 6)]
+        p1_p6 = [float(bu[f"P{i}"]) for i in range(1, 7)]
+
+        bounds = [
+            (
+                min(0, bk["aktif_dtsen"]) + min(bk["desil"].values())
+                + min(0, bk["no_kip"]) + min(0, bk["no_kks"]),
+                max(0, bk["aktif_dtsen"]) + max(bk["desil"].values())
+                + max(0, bk["no_kip"]) + max(0, bk["no_kks"])
+            ),
+            (4 * min(p1_p5), 4 * max(p1_p5)),
+            (6 * min(p1_p5), 6 * max(p1_p5)),
+            (
+                2 * min(p1_p6) + min(p1_p5),
+                2 * max(p1_p6) + max(p1_p5)
+            )
+        ]
+    else:
+        raise ValueError("Dynamic Min-Max Normalization tidak aktif.")
+
+    raw_dims = [
+        sum(dim1_parts),
+        sum(dim2_parts),
+        sum(dim3_parts),
+        sum(dim4_parts)
+    ]
+
+    normalized = []
+    for v, (lo, hi) in zip(raw_dims, bounds):
+        if hi <= lo:
+            raise ValueError("Batas normalisasi tidak valid.")
+        nilai = (float(v) - float(lo)) / (float(hi) - float(lo))
+        if normalisasi_cfg.get("gunakan_clip", True):
+            nilai = float(np.clip(nilai, 0.0, 1.0))
+        normalized.append(nilai)
+
     indeks = _fuzzy_mamdani(normalized)
 
     fm = cfg.get("fuzzy_membership", {})
-    batas_d = float(fm.get("dipertimbangkan_min",0.40))
-    batas_l = float(fm.get("layak_min",0.55))
-    batas_sl = float(fm.get("sangat_layak_min",0.75))
+    ambang = fm.get("ambang_kategori", {})
+
+    batas_d = float(ambang.get("dipertimbangkan_min", 0.40))
+    batas_l = float(ambang.get("layak_min", 0.55))
+    batas_sl = float(ambang.get("sangat_layak_min", 0.75))
+
+    if not (0.0 <= batas_d < batas_l < batas_sl <= 1.0):
+        raise ValueError("Ambang kategori fuzzy tidak valid.")
     if indeks >= batas_sl: kategori = "SANGAT LAYAK"
     elif indeks >= batas_l: kategori = "LAYAK"
     elif indeks >= batas_d: kategori = "DIPERTIMBANGKAN"

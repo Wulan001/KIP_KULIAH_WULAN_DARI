@@ -5,8 +5,8 @@
         "versi": "4.1.0-UAS-FDSS",
         "mata_kuliah": "Sistem Pendukung Keputusan",
         "jenis_sistem": "Fuzzy Decision Support System",
-        "tanggal_pembuatan": "2026-12-28 16:28:39",
-        "terakhir_diperbarui": "2026-12-28 16:28:39"
+        "tanggal_pembuatan": "2026-12-31 00:20:08",
+        "terakhir_diperbarui": "2026-12-31 00:20:08"
     },
     "bobot_khusus": {
         "aktif_dtsen": 100,
@@ -140,13 +140,13 @@
             9,
             10
         ],
-        "desil_memenuhi_syarat": [
+        "GUGUR_ADMINISTRATIF": [
             1,
             2,
             3,
             4
         ],
-        "status_gugur": "TIDAK MEMENUHI SYARAT",
+        "status_gugur": "GUGUR ADMINISTRATIF",
         "status_layak": "MEMENUHI SYARAT",
         "indeks_fuzzy_jika_gugur": 0,
         "peringkat_jika_gugur": 0,
@@ -168,8 +168,36 @@
             "C3_RUMAH_SANITASI",
             "C4_PENDUKUNG"
         ],
+        "parameter_kurva": {
+            "rendah": {
+                "metode": "trapmf",
+                "parameter": [
+                    0.0,
+                    0.0,
+                    0.2,
+                    0.5
+                ]
+            },
+            "sedang": {
+                "metode": "trimf",
+                "parameter": [
+                    0.2,
+                    0.5,
+                    0.8
+                ]
+            },
+            "tinggi": {
+                "metode": "trapmf",
+                "parameter": [
+                    0.5,
+                    0.8,
+                    1.0,
+                    1.0
+                ]
+            }
+        },
         "kategori_output": {
-            "TIDAK_MEMENUHI_SYARAT": {
+            "GUGUR_ADMINISTRATIF": {
                 "batas_min": 0.0,
                 "batas_max": 0.0
             },

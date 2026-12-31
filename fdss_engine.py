@@ -66,81 +66,181 @@ def _trimf(x, a, b, c):
     return (c-x)/(c-b) if c != b else 1.0
 
 
-def _fuzzy_mamdani(inputs):
-    # Fungsi keanggotaan input: rendah, sedang, tinggi.
-    def memberships(x):
-        return [
-            _trapmf(x, 0.0, 0.0, 0.20, 0.50),
-            _trimf(x, 0.20, 0.50, 0.80),
-            _trapmf(x, 0.50, 0.80, 1.0, 1.0),
-        ]
 
-    # 4 input x 3 himpunan menghasilkan 81 aturan Mamdani.
-    levels = list(product(range(3), repeat=4))
-    x_out = np.linspace(0.0, 1.0, 1001)
+def _fuzzy_mamdani(inputs, cfg):
+    """
+    Inferensi Fuzzy Mamdani menggunakan konfigurasi
+    rules_config.json, 81 aturan, dan defuzzifikasi centroid.
+    """
+
+    fm = cfg["fuzzy_membership"]
+    parameter = fm["parameter_kurva"]
+
+    # Fungsi keanggotaan membaca parameter dari JSON.
+    def memberships(x):
+        hasil = []
+
+        for nama in ["rendah", "sedang", "tinggi"]:
+            metode = parameter[nama]["metode"]
+            p = parameter[nama]["parameter"]
+
+            if metode == "trapmf":
+                nilai = _trapmf(x, *p)
+            elif metode == "trimf":
+                nilai = _trimf(x, *p)
+            else:
+                raise ValueError(
+                    f"Metode fuzzy tidak dikenal: {metode}"
+                )
+
+            hasil.append(nilai)
+
+        return hasil
+
+    # Rentang output dibaca dari konfigurasi.
+    x_min = float(fm["rentang_output_min"])
+    x_max = float(fm["rentang_output_max"])
+
+    x_out = np.linspace(x_min, x_max, 1001)
     aggregate = np.zeros_like(x_out)
-    mus = [memberships(float(np.clip(v, 0.0, 1.0))) for v in inputs]
-    for rule in levels:
-        strength = min(mus[i][rule[i]] for i in range(4))
-        avg_level = sum(rule) / 4.0
-        if avg_level < 0.75:
-            consequent = np.array([_trapmf(x, 0.0, 0.0, 0.20, 0.50) for x in x_out])
-        elif avg_level < 1.75:
-            consequent = np.array([_trimf(x, 0.20, 0.50, 0.80) for x in x_out])
+
+    # Fuzzifikasi empat dimensi input.
+    mus = [
+        memberships(float(np.clip(v, 0.0, 1.0)))
+        for v in inputs
+    ]
+
+    # Fungsi keanggotaan output.
+    output_memberships = {}
+
+    for indeks, nama in enumerate(
+        ["rendah", "sedang", "tinggi"]
+    ):
+        metode = parameter[nama]["metode"]
+        p = parameter[nama]["parameter"]
+
+        if metode == "trapmf":
+            output_memberships[indeks] = np.array([
+                _trapmf(x, *p) for x in x_out
+            ])
+        elif metode == "trimf":
+            output_memberships[indeks] = np.array([
+                _trimf(x, *p) for x in x_out
+            ])
         else:
-            consequent = np.array([_trapmf(x, 0.50, 0.80, 1.0, 1.0) for x in x_out])
-        aggregate = np.maximum(aggregate, np.minimum(strength, consequent))
+            raise ValueError(
+                f"Metode output tidak dikenal: {metode}"
+            )
+
+    # 4 dimensi x 3 himpunan = 81 aturan.
+    levels = list(product(range(3), repeat=4))
+
+    for rule in levels:
+
+        # Operator AND menggunakan minimum.
+        strength = min(
+            mus[i][rule[i]]
+            for i in range(4)
+        )
+
+        # Penentuan konsekuen mengikuti Tahap 4.
+        avg_level = sum(rule) / 4.0
+
+        if avg_level < 0.75:
+            consequent = 0
+        elif avg_level < 1.75:
+            consequent = 1
+        else:
+            consequent = 2
+
+        # Implikasi MIN dan agregasi MAX.
+        aggregate = np.maximum(
+            aggregate,
+            np.minimum(
+                strength,
+                output_memberships[consequent]
+            )
+        )
+
+    # Defuzzifikasi menggunakan metode centroid.
     area = float(np.sum(aggregate))
+
     if area <= 1e-12:
         return 0.0
-    return float(np.sum(x_out * aggregate) / area)
+
+    return float(
+        np.sum(x_out * aggregate) / area
+    )
+
+
+
+def _skor_jarak(value, cfg):
+    """Terapkan aturan jarak persis dari rules_config.json Tahap 2."""
+    jarak = _angka(value)
+    aturan_cfg = cfg["kriteria_jarak"]
+    minimum = float(aturan_cfg["nilai_minimum"])
+    maksimum = float(aturan_cfg["nilai_maksimum"])
+    if jarak is None or not minimum <= jarak <= maksimum:
+        return None
+
+    for kode, aturan in aturan_cfg["aturan"].items():
+        batas_min = float(aturan["min"])
+        batas_max = float(aturan["max"])
+        min_eksklusif = bool(aturan.get("min_eksklusif", False))
+        max_eksklusif = bool(aturan.get("max_eksklusif", False))
+        lolos_min = jarak > batas_min if min_eksklusif else jarak >= batas_min
+        lolos_max = jarak < batas_max if max_eksklusif else jarak <= batas_max
+        if lolos_min and lolos_max:
+            return int(aturan["skor"])
+    return None
 
 
 def evaluate_applicant(row, cfg):
-    """Evaluasi sistem pakar + FDSS 4 dimensi dengan Mamdani 81 aturan."""
+    """Evaluasi 15 kriteria dan FDSS Mamdani yang mengikuti Tahap 4."""
     bk = cfg["bobot_khusus"]
     bu = cfg["bobot_prioritas_umum"]
+    veto_cfg = cfg.get("aturan_veto", {})
     detail = {}
     errors = []
     veto_reasons = []
-    skor_pakar = 0
 
-    # A. Komponen administrasi / bobot khusus.
+    # C1: administrasi dan status ekonomi.
     aktif = teks_bersih(_pilih(row, "Aktif DTSEN", "aktif_dtsen"))
-    if "aktif" in aktif and "tidak" not in aktif:
+    if aktif == "aktif":
         p_aktif = int(bk["aktif_dtsen"])
     elif aktif in ("tidak aktif", "nonaktif", "non aktif"):
         p_aktif = 0
     else:
         p_aktif = None
         errors.append("Status Aktif DTSEN belum valid")
-    detail["Aktif DTSEN"] = p_aktif if p_aktif is not None else 0
 
     desil_raw = _pilih(row, "Desil DTSEN", "desil_dtsen")
     desil_num = _angka(desil_raw)
     if desil_num is None or not desil_num.is_integer() or not 1 <= int(desil_num) <= 10:
         p_desil = None
-        errors.append("Desil DTSEN harus bernilai 1 sampai 10")
         desil = None
+        errors.append("Desil DTSEN harus bernilai 1 sampai 10")
     else:
         desil = int(desil_num)
         p_desil = int(bk["desil"].get(str(desil), 0))
-        if desil >= 5:
-            veto_reasons.append(f"Desil {desil} termasuk kelompok 5–10 (veto mutlak)")
-    detail["Desil DTSEN"] = p_desil if p_desil is not None else 0
+        if veto_cfg.get("aktif", True) and desil in [int(x) for x in veto_cfg.get("desil_gugur", [])]:
+            veto_reasons.append(
+                f"Desil {desil} termasuk kelompok Desil yang terkena aturan veto"
+            )
 
-    def cek_nomor(value, weight):
+    def cek_nomor(value, weight, label):
         t = teks_bersih(value)
-        if t in ("", "-", "0", "nan", "none", "tidak diketahui", "tidak ada"):
+        if t == "-":
             return 0
+        if t in ("", "nan", "none", "null", "tidak diketahui"):
+            errors.append(f"{label} belum tersedia atau perlu validasi")
+            return None
         return int(weight)
 
-    p_kip = cek_nomor(_pilih(row, "No. KIP", "no_kip"), bk["no_kip"])
-    p_kks = cek_nomor(_pilih(row, "No. KKS", "no_kks"), bk["no_kks"])
-    detail["No. KIP"] = p_kip
-    detail["No. KKS"] = p_kks
+    p_kip = cek_nomor(_pilih(row, "No. KIP", "no_kip"), bk["no_kip"], "Nomor KIP")
+    p_kks = cek_nomor(_pilih(row, "No. KKS", "no_kks"), bk["no_kks"], "Nomor KKS")
 
-    # B. Pemetaan prioritas umum. Tidak ada nilai default jika kategori tak dikenali.
+    # Pemetaan skor prioritas umum mengikuti tabel Tahap 4.
     pekerjaan_map = {
         "belum / tidak bekerja":"P1", "ibu rumah tangga":"P1",
         "buruh harian lepas":"P2", "pembantu rumah tangga":"P2",
@@ -203,19 +303,17 @@ def evaluate_applicant(row, cfg):
         tier = "P1" if n >= 6 else {1:"P6",2:"P5",3:"P4",4:"P3",5:"P2"}[n]
         p_tanggungan = int(bu[tier])
 
-    jarak = _angka(_pilih(row,"Jarak Pusat Kota (KM)","Jarak Pusat Kota","jarak_pusat_kota"))
-    if jarak is None or not 1 <= jarak <= 60:
+    jarak_raw = _pilih(row, "Jarak Pusat Kota (KM)", "Jarak Pusat Kota", "jarak_pusat_kota_km", "jarak_pusat_kota")
+    jarak = _angka(jarak_raw)
+    jarak_cfg = cfg["kriteria_jarak"]
+    if jarak is None or not float(jarak_cfg["nilai_minimum"]) <= jarak <= float(jarak_cfg["nilai_maksimum"]):
         p_jarak = None
-        errors.append("Jarak Pusat Kota harus berada pada rentang 1–60 KM")
+        errors.append("Jarak Pusat Kota harus berada pada rentang konfigurasi 1–60 KM")
     else:
-        if jarak > 30: tier_jarak = "P1"
-        elif jarak > 20: tier_jarak = "P2"
-        elif jarak > 10: tier_jarak = "P3"
-        elif jarak >= 5: tier_jarak = "P4"
-        else: tier_jarak = "P5"
-        p_jarak = int(bu[tier_jarak])
+        p_jarak = _skor_jarak(jarak, cfg)
+        if p_jarak is None:
+            errors.append("Jarak Pusat Kota tidak cocok dengan aturan skor pada konfigurasi")
 
-    # Skor per dimensi mengikuti susunan kriteria Tahap 4.
     dim1_parts = [p_aktif, p_desil, p_kip, p_kks]
     dim2_parts = [p_pa, p_pi, p_ga, p_gi]
     dim3_parts = [p_rumah, p_listrik, p_tanah, p_bangunan, p_air, p_mck]
@@ -223,93 +321,104 @@ def evaluate_applicant(row, cfg):
     all_parts = dim1_parts + dim2_parts + dim3_parts + dim4_parts
     valid_all = all(v is not None for v in all_parts)
 
-    # Detail poin yang ditampilkan pada portal dan disimpan sebagai JSON.
-    for key, value in {
-        "Pekerjaan Ayah":p_pa, "Pekerjaan Ibu":p_pi,
-        "Penghasilan Ayah":p_ga, "Penghasilan Ibu":p_gi,
-        "Kepemilikan Rumah":p_rumah, "Sumber Listrik":p_listrik,
-        "Luas Tanah":p_tanah, "Luas Bangunan":p_bangunan,
-        "Sumber Air":p_air, "MCK":p_mck, "Prestasi Siswa":p_prestasi,
-        "Jumlah Tanggungan":p_tanggungan, "Jarak Pusat Kota":p_jarak
-    }.items():
-        detail[key] = value if value is not None else 0
+    detail = {
+        "Aktif DTSEN": p_aktif if p_aktif is not None else 0,
+        "Desil DTSEN": p_desil if p_desil is not None else 0,
+        "No. KIP": p_kip if p_kip is not None else 0,
+        "No. KKS": p_kks if p_kks is not None else 0,
+        "Pekerjaan Ayah": p_pa if p_pa is not None else 0,
+        "Pekerjaan Ibu": p_pi if p_pi is not None else 0,
+        "Penghasilan Ayah": p_ga if p_ga is not None else 0,
+        "Penghasilan Ibu": p_gi if p_gi is not None else 0,
+        "Kepemilikan Rumah": p_rumah if p_rumah is not None else 0,
+        "Sumber Listrik": p_listrik if p_listrik is not None else 0,
+        "Luas Tanah": p_tanah if p_tanah is not None else 0,
+        "Luas Bangunan": p_bangunan if p_bangunan is not None else 0,
+        "Sumber Air": p_air if p_air is not None else 0,
+        "MCK": p_mck if p_mck is not None else 0,
+        "Prestasi Siswa": p_prestasi if p_prestasi is not None else 0,
+        "Jumlah Tanggungan": p_tanggungan if p_tanggungan is not None else 0,
+        "Jarak Pusat Kota": p_jarak if p_jarak is not None else 0
+    }
+    for nama, parts in zip(
+        ["C1_ADMINISTRASI", "C2_EKONOMI", "C3_RUMAH_SANITASI", "C4_PENDUKUNG"],
+        [dim1_parts, dim2_parts, dim3_parts, dim4_parts]
+    ):
+        detail[nama] = int(sum(v for v in parts if v is not None))
 
-    # Total skor pakar hanya dijumlahkan dari nilai yang valid; nilai invalid ditandai.
     skor_pakar = int(sum(v for v in all_parts if v is not None))
-    detail["C1_ADMINISTRASI"] = int(sum(v for v in dim1_parts if v is not None))
-    detail["C2_EKONOMI"] = int(sum(v for v in dim2_parts if v is not None))
-    detail["C3_RUMAH_SANITASI"] = int(sum(v for v in dim3_parts if v is not None))
-    detail["C4_PENDUKUNG"] = int(sum(v for v in dim4_parts if v is not None))
+    flag_gugur = bool(veto_reasons)
+    flag_validasi = bool(errors)
 
-    if veto_reasons:
-        return {"Skor_Pakar":skor_pakar,"Indeks_Fuzzy":0.0,"Kategori_Keputusan":"TIDAK MEMENUHI SYARAT",
-                "Flag_Gugur":True,"Keterangan":"; ".join(veto_reasons),"Detail_Poin":detail,
-                "Skor_Dimensi":{k:detail[k] for k in ["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"]}}
+    if flag_gugur:
+        return {
+            "Skor_Pakar": skor_pakar,
+            "Indeks_Fuzzy": 0.0,
+            "Kategori_Keputusan": veto_cfg.get("status_gugur", "GUGUR ADMINISTRATIF"),
+            "Flag_Gugur": True,
+            "Flag_Validasi_Data": flag_validasi,
+            "Keterangan": "; ".join(veto_reasons),
+            "Detail_Poin": detail,
+            "Skor_Dimensi": {k: detail[k] for k in ["C1_ADMINISTRASI", "C2_EKONOMI", "C3_RUMAH_SANITASI", "C4_PENDUKUNG"]}
+        }
 
     if not valid_all:
-        return {"Skor_Pakar":skor_pakar,"Indeks_Fuzzy":0.0,"Kategori_Keputusan":"DATA BELUM VALID",
-                "Flag_Gugur":True,"Keterangan":"; ".join(errors),"Detail_Poin":detail,
-                "Skor_Dimensi":{k:detail[k] for k in ["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"]}}
+        return {
+            "Skor_Pakar": skor_pakar,
+            "Indeks_Fuzzy": 0.0,
+            "Kategori_Keputusan": "PERLU VALIDASI DATA",
+            "Flag_Gugur": False,
+            "Flag_Validasi_Data": True,
+            "Keterangan": "; ".join(errors),
+            "Detail_Poin": detail,
+            "Skor_Dimensi": {k: detail[k] for k in ["C1_ADMINISTRASI", "C2_EKONOMI", "C3_RUMAH_SANITASI", "C4_PENDUKUNG"]}
+        }
 
-    # Dynamic Min-Max Normalization berdasarkan konfigurasi aktif.
-    normalisasi_cfg = cfg.get("normalisasi_skor", {})
-    if normalisasi_cfg.get("aktif", True):
-        bk = cfg["bobot_khusus"]
-        bu = cfg["bobot_prioritas_umum"]
+    # Batas dinamis identik dengan rentang skor pemetaan Tahap 4.
+    def rentang_mapping(mapping):
+        nilai = [int(bu[tier]) for tier in set(mapping.values())]
+        return min(nilai), max(nilai)
 
-        p1_p5 = [float(bu[f"P{i}"]) for i in range(1, 6)]
-        p1_p6 = [float(bu[f"P{i}"]) for i in range(1, 7)]
+    c1_min = min(int(v) for v in bk["desil"].values())
+    c1_max = int(bk["aktif_dtsen"]) + max(int(v) for v in bk["desil"].values()) + int(bk["no_kip"]) + int(bk["no_kks"])
+    job_min, job_max = rentang_mapping(pekerjaan_map)
+    income_min, income_max = rentang_mapping(penghasilan_map)
+    c2_min, c2_max = (2 * job_min) + (2 * income_min), (2 * job_max) + (2 * income_max)
+    mapping_c3 = [rumah_map, listrik_map, tanah_map, bangunan_map, air_map, mck_map]
+    c3_min = sum(rentang_mapping(m)[0] for m in mapping_c3)
+    c3_max = sum(rentang_mapping(m)[1] for m in mapping_c3)
+    prestasi_min, prestasi_max = rentang_mapping(prestasi_map)
+    tanggungan_scores = [int(bu[f"P{i}"]) for i in range(1, 7)]
+    jarak_scores = [int(v["skor"]) for v in jarak_cfg["aturan"].values()]
+    c4_min = prestasi_min + min(tanggungan_scores) + min(jarak_scores)
+    c4_max = prestasi_max + max(tanggungan_scores) + max(jarak_scores)
 
-        bounds = [
-            (
-                min(0, bk["aktif_dtsen"]) + min(bk["desil"].values())
-                + min(0, bk["no_kip"]) + min(0, bk["no_kks"]),
-                max(0, bk["aktif_dtsen"]) + max(bk["desil"].values())
-                + max(0, bk["no_kip"]) + max(0, bk["no_kks"])
-            ),
-            (4 * min(p1_p5), 4 * max(p1_p5)),
-            (6 * min(p1_p5), 6 * max(p1_p5)),
-            (
-                2 * min(p1_p6) + min(p1_p5),
-                2 * max(p1_p6) + max(p1_p5)
-            )
-        ]
-    else:
-        raise ValueError("Dynamic Min-Max Normalization tidak aktif.")
-
-    raw_dims = [
-        sum(dim1_parts),
-        sum(dim2_parts),
-        sum(dim3_parts),
-        sum(dim4_parts)
-    ]
-
+    raw_dims = [sum(dim1_parts), sum(dim2_parts), sum(dim3_parts), sum(dim4_parts)]
+    bounds = [(c1_min,c1_max),(c2_min,c2_max),(c3_min,c3_max),(c4_min,c4_max)]
     normalized = []
-    for v, (lo, hi) in zip(raw_dims, bounds):
-        if hi <= lo:
-            raise ValueError("Batas normalisasi tidak valid.")
-        nilai = (float(v) - float(lo)) / (float(hi) - float(lo))
-        if normalisasi_cfg.get("gunakan_clip", True):
-            nilai = float(np.clip(nilai, 0.0, 1.0))
-        normalized.append(nilai)
+    for value, (minimum, maksimum) in zip(raw_dims, bounds):
+        if maksimum <= minimum:
+            raise ValueError("Rentang normalisasi tidak valid.")
+        normalized.append(float(np.clip((value-minimum)/(maksimum-minimum), 0.0, 1.0)))
 
-    indeks = _fuzzy_mamdani(normalized)
+    indeks = _fuzzy_mamdani(normalized, cfg)
+    ambang = cfg["fuzzy_membership"]["ambang_kategori"]
+    if indeks >= float(ambang["sangat_layak_min"]):
+        kategori = "SANGAT LAYAK"
+    elif indeks >= float(ambang["layak_min"]):
+        kategori = "LAYAK"
+    elif indeks >= float(ambang["dipertimbangkan_min"]):
+        kategori = "DIPERTIMBANGKAN"
+    else:
+        kategori = "KURANG LAYAK"
 
-    fm = cfg.get("fuzzy_membership", {})
-    ambang = fm.get("ambang_kategori", {})
-
-    batas_d = float(ambang.get("dipertimbangkan_min", 0.40))
-    batas_l = float(ambang.get("layak_min", 0.55))
-    batas_sl = float(ambang.get("sangat_layak_min", 0.75))
-
-    if not (0.0 <= batas_d < batas_l < batas_sl <= 1.0):
-        raise ValueError("Ambang kategori fuzzy tidak valid.")
-    if indeks >= batas_sl: kategori = "SANGAT LAYAK"
-    elif indeks >= batas_l: kategori = "LAYAK"
-    elif indeks >= batas_d: kategori = "DIPERTIMBANGKAN"
-    else: kategori = "KURANG LAYAK"
-
-    return {"Skor_Pakar":skor_pakar,"Indeks_Fuzzy":round(float(indeks),6),"Kategori_Keputusan":kategori,
-            "Flag_Gugur":False,"Keterangan":"Memenuhi Syarat Administratif",
-            "Detail_Poin":detail,
-            "Skor_Dimensi":{k:round(v,4) for k,v in zip(["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"],normalized)}}
+    return {
+        "Skor_Pakar": skor_pakar,
+        "Indeks_Fuzzy": round(float(indeks), 6),
+        "Kategori_Keputusan": kategori,
+        "Flag_Gugur": False,
+        "Flag_Validasi_Data": False,
+        "Keterangan": "Memenuhi Syarat Administratif",
+        "Detail_Poin": detail,
+        "Skor_Dimensi": {k: round(v, 6) for k,v in zip(["C1_ADMINISTRASI","C2_EKONOMI","C3_RUMAH_SANITASI","C4_PENDUKUNG"], normalized)}
+    }

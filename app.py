@@ -4,6 +4,7 @@ import json
 import time
 import sqlite3
 import hashlib
+import hmac
 import shutil
 from datetime import datetime
 import pandas as pd
@@ -27,50 +28,178 @@ st.markdown("""
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
     html, body, [class*="css"] { font-family: 'Plus Jakarta Sans', sans-serif; }
 
+    :root {
+        --navy: #0B192C;
+        --navy-mid: #12385A;
+        --teal: #087E8B;
+        --teal-light: #16A6A3;
+        --gold: #F5B21B;
+        --gold-light: #FFD76A;
+        --purple: #7256C8;
+        --ink: #14243A;
+    }
+
+    /* Latar utama tetap terang agar data mudah dibaca. */
+    .stApp {
+        background: linear-gradient(145deg, #F8FAFC 0%, #F4F8FB 55%, #F7F5FC 100%);
+        color: var(--ink);
+    }
+
+    /* Sidebar: navy-teal dengan aksen emas. */
+    [data-testid="stSidebar"] {
+        background: linear-gradient(155deg, #0B192C 0%, #103B5C 52%, #087E8B 100%);
+        border-right: 3px solid var(--gold);
+    }
+    [data-testid="stSidebar"] > div {
+        background: transparent;
+    }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] span {
+        color: #F8FAFC;
+    }
+    [data-testid="stSidebar"] hr {
+        border-color: rgba(255, 215, 106, 0.48);
+    }
+    [data-testid="stSidebar"] [role="radiogroup"] label {
+        border-radius: 10px;
+        padding: 7px 9px;
+        transition: background 0.2s ease;
+    }
+    [data-testid="stSidebar"] [role="radiogroup"] label:hover {
+        background: rgba(255, 215, 106, 0.13);
+    }
+    [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+        background: rgba(245, 178, 27, 0.19);
+        border-left: 3px solid var(--gold);
+    }
+
+    /* Banner utama: navy, turquoise, dan garis emas lebih menonjol. */
     .hero-header {
-        background: linear-gradient(135deg, #0B192C 0%, #1E3E62 60%, #2C5364 100%);
+        background: linear-gradient(118deg, #0B192C 0%, #12385A 48%, #087E8B 100%);
         padding: 2rem 2.5rem;
         border-radius: 18px;
         color: #FFFFFF;
         margin-bottom: 1.5rem;
-        border-left: 6px solid #F59E0B;
-        box-shadow: 0 12px 28px rgba(11, 25, 44, 0.18);
+        border-left: 7px solid var(--gold);
+        border-bottom: 3px solid var(--gold);
+        box-shadow: 0 14px 30px rgba(11, 25, 44, 0.19);
+        position: relative;
+        overflow: hidden;
     }
-    .hero-header h1 { font-size: 1.8rem; font-weight: 800; margin: 0 0 0.4rem 0; color: #FFFFFF; }
+    .hero-header h1 {
+        font-size: 1.8rem;
+        font-weight: 800;
+        margin: 0 0 0.4rem 0;
+        color: #FFFFFF;
+    }
     .hero-header p { font-size: 0.96rem; color: #E2E8F0; margin: 0; }
 
     .realtime-pill {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: rgba(16, 185, 129, 0.18);
-        border: 1px solid #10B981;
-        color: #A7F3D0;
-        padding: 4px 12px;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        margin-bottom: 0.75rem;
-    }
-
-    .kpi-card {
-        background: #FFFFFF;
-        padding: 1.2rem;
-        border-radius: 14px;
-        border: 1px solid #E2E8F0;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.03);
-        text-align: center;
-    }
-    .kpi-card span { font-size: 0.8rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi-card h2 { font-size: 1.85rem; font-weight: 800; margin: 0.25rem 0 0 0; color: #0F172A; }
-
-    .role-badge {
-        display: inline-block;
-        padding: 0.25rem 0.75rem;
+        background: rgba(8, 126, 139, 0.28);
+        border: 1px solid #35D0C2;
+        color: #B9FFF0;
+        padding: 5px 13px;
         border-radius: 999px;
         font-size: 0.78rem;
         font-weight: 700;
+        margin-bottom: 0.75rem;
+    }
+
+    /* Kartu statistik: garis emas dan bayangan lembut. */
+    .kpi-card {
+        background: linear-gradient(155deg, #FFFFFF 0%, #FFFCF4 100%);
+        padding: 1.2rem;
+        border-radius: 14px;
+        border: 1px solid #E7D7A8;
+        border-top: 4px solid var(--gold);
+        box-shadow: 0 6px 16px rgba(11, 25, 44, 0.06);
+        text-align: center;
+    }
+    .kpi-card span {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #52647A;
         text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .kpi-card h2 {
+        font-size: 1.85rem;
+        font-weight: 800;
+        margin: 0.25rem 0 0 0;
+        color: var(--navy);
+    }
+
+    .role-badge {
+        display: inline-block;
+        padding: 0.3rem 0.85rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        background: linear-gradient(100deg, #F5B21B, #FFD76A) !important;
+        color: #17263B !important;
+        box-shadow: 0 3px 10px rgba(245, 178, 27, 0.24);
+    }
+
+    /* Tombol utama memakai emas; tombol tetap menjalankan aksi semula. */
+    .stButton > button,
+    .stFormSubmitButton > button {
+        background: linear-gradient(110deg, #E9A90D 0%, #FFD76A 100%);
+        color: #14243A !important;
+        border: 1px solid #D99A08;
+        border-radius: 10px;
+        font-weight: 750;
+        box-shadow: 0 4px 11px rgba(190, 135, 10, 0.16);
+        transition: all 0.2s ease;
+    }
+    .stButton > button:hover,
+    .stFormSubmitButton > button:hover {
+        background: linear-gradient(110deg, #FFD76A 0%, #F5B21B 100%);
+        color: #0B192C !important;
+        border-color: #B98205;
+        transform: translateY(-1px);
+    }
+
+    /* Tab, input, expander, dan tabel diberi aksen warna yang senada. */
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+        border-bottom: 1px solid #E8D8AE;
+    }
+    .stTabs [data-baseweb="tab"][aria-selected="true"] {
+        color: #9A6900;
+        border-bottom-color: var(--gold);
+    }
+    .stTabs [data-baseweb="tab-highlight"] {
+        background-color: var(--gold);
+    }
+    div[data-baseweb="input"] > div:focus-within,
+    div[data-baseweb="select"] > div:focus-within,
+    div[data-baseweb="textarea"] > div:focus-within {
+        border-color: var(--gold) !important;
+        box-shadow: 0 0 0 1px var(--gold) !important;
+    }
+    [data-testid="stExpander"] {
+        border: 1px solid #E7D7A8;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.82);
+    }
+    [data-testid="stDataFrame"] {
+        border: 1px solid #DCE6EE;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    [data-testid="stMetric"] {
+        background: linear-gradient(145deg, #FFFFFF, #F7FAFC);
+        border: 1px solid #E2E8F0;
+        border-bottom: 3px solid var(--gold);
+        border-radius: 12px;
+        padding: 12px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -78,11 +207,29 @@ st.markdown("""
 # ==============================================================================
 # DATABASE RELASIONAL REAL-TIME (5 TABEL + WAL MODE)
 # ==============================================================================
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_FILE = os.path.join(BASE_DIR, "data_kip_persisten.db")
+DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_kip_persisten.db") if "__file__" in globals() else os.path.abspath("data_kip_persisten.db")
 
 def hash_pwd(pwd):
+    # Hash baru untuk akun yang dibuat melalui aplikasi.
     return hashlib.sha256(pwd.encode("utf-8")).hexdigest()
+
+def verifikasi_password(password, password_tersimpan):
+    # Kompatibel dengan hash PBKDF2-SHA256 dari Tahap 5 dan SHA256 lama Tahap 7.
+    if not password_tersimpan:
+        return False
+    if "$" in password_tersimpan:
+        try:
+            salt, hash_asli = password_tersimpan.split("$", 1)
+            kandidat = hashlib.pbkdf2_hmac(
+                "sha256",
+                password.encode("utf-8"),
+                bytes.fromhex(salt),
+                200000
+            ).hex()
+            return hmac.compare_digest(kandidat, hash_asli)
+        except (ValueError, TypeError):
+            return False
+    return hmac.compare_digest(hash_pwd(password), password_tersimpan)
 
 def get_db_connection():
     conn = sqlite3.connect(DB_FILE, timeout=30, check_same_thread=False)
@@ -112,6 +259,7 @@ def init_database():
             nama_siswa TEXT NOT NULL,
             asal_sekolah TEXT,
             prodi TEXT,
+            prodi_2 TEXT,
             aktif_dtsen TEXT,
             desil_dtsen TEXT,
             no_kip TEXT,
@@ -128,7 +276,8 @@ def init_database():
             mck TEXT,
             prestasi_siswa TEXT,
             jumlah_tanggungan TEXT,
-            jarak_pusat_kota REAL,
+            jarak_pusat_kota_km REAL,
+            jalur_seleksi TEXT DEFAULT 'Reguler KIP',
             status_verifikasi TEXT DEFAULT 'Menunggu Verifikasi',
             catatan_operator TEXT DEFAULT '',
             updated_at TEXT
@@ -141,7 +290,9 @@ def init_database():
             skor_pakar REAL,
             indeks_fuzzy REAL,
             kategori_keputusan TEXT,
-            flag_gugur INTEGER,
+            flag_gugur INTEGER DEFAULT 0,
+            flag_validasi_data INTEGER DEFAULT 0,
+            peringkat_fdss INTEGER,
             keterangan TEXT,
             rincian_json TEXT,
             evaluated_at TEXT
@@ -157,7 +308,8 @@ def init_database():
             peringkat_prodi INTEGER,
             diverifikasi_oleh TEXT,
             tanggal_nominasi TEXT,
-            status_rekomendasi TEXT DEFAULT 'Direkomendasikan'
+            status_rekomendasi TEXT DEFAULT 'Direkomendasikan',
+            peringkat_fdss INTEGER
         )
     """)
     c.execute("""
@@ -175,10 +327,23 @@ def init_database():
         )
     """)
 
-    # Migrasi skema aman: menambah kolom jarak bila database lama belum memilikinya.
-    kolom_pendaftar = {r[1] for r in c.execute("PRAGMA table_info(calon_pendaftar)").fetchall()}
-    if "jarak_pusat_kota" not in kolom_pendaftar:
-        c.execute("ALTER TABLE calon_pendaftar ADD COLUMN jarak_pusat_kota REAL")
+    # Migrasi non-destruktif agar kompatibel dengan database Tahap 5 dan updater Tahap 8.
+    def tambah_kolom_aman(tabel, kolom, tipe):
+        ada = {r[1] for r in c.execute(f"PRAGMA table_info({tabel})").fetchall()}
+        if kolom not in ada:
+            c.execute(f"ALTER TABLE {tabel} ADD COLUMN {kolom} {tipe}")
+
+    tambah_kolom_aman("calon_pendaftar", "prodi_2", "TEXT")
+    tambah_kolom_aman("calon_pendaftar", "jarak_pusat_kota_km", "REAL")
+    tambah_kolom_aman("calon_pendaftar", "jalur_seleksi", "TEXT DEFAULT 'Reguler KIP'")
+    # Salin jarak dari nama kolom lama jika database berasal dari versi awal Tahap 7.
+    kolom_cp = {r[1] for r in c.execute("PRAGMA table_info(calon_pendaftar)").fetchall()}
+    if "jarak_pusat_kota" in kolom_cp:
+        c.execute("UPDATE calon_pendaftar SET jarak_pusat_kota_km = jarak_pusat_kota WHERE jarak_pusat_kota_km IS NULL")
+
+    tambah_kolom_aman("hasil_evaluasi_fdss", "flag_validasi_data", "INTEGER DEFAULT 0")
+    tambah_kolom_aman("hasil_evaluasi_fdss", "peringkat_fdss", "INTEGER")
+    tambah_kolom_aman("calon_penerima", "peringkat_fdss", "INTEGER")
 
     c.execute("""
         CREATE TABLE IF NOT EXISTS audit_rules (
@@ -510,12 +675,13 @@ elif selected_portal == "🔐 Login / Registrasi Akun":
         if btn_login:
             conn = get_db_connection()
             cur = conn.cursor()
-            cur.execute("SELECT username, nama_lengkap, role, no_pendaftaran FROM users WHERE username = ? AND password_hash = ?",
-                        (in_user.strip(), hash_pwd(in_pass)))
+            cur.execute("SELECT username, nama_lengkap, role, no_pendaftaran, password_hash FROM users WHERE username = ?",
+                        (in_user.strip(),))
             user_row = cur.fetchone()
             conn.close()
 
-            if user_row:
+            if user_row and verifikasi_password(in_pass, user_row[4]):
+                user_row = user_row[:4]
                 st.session_state.logged_in = True
                 st.session_state.username = user_row[0]
                 st.session_state.nama_lengkap = user_row[1]
@@ -620,7 +786,7 @@ elif selected_portal == "🎓 Portal Calon Pendaftar KIP":
                 bangunan_s = st.selectbox("Sumber / Luas Bangunan", ["Sangat Sempit / Hunian Darurat (< 21 M2)", "Kecil / Standar MBR (21 - 36 M2)", "Sederhana Menengah (37-60 M2)", "Menengah Luas (61-100 M2)", "Besar (> 100 M2)"])
                 air_s = st.selectbox("Sumber Air", ["Mata Air", "Sungai / Danau / Waduk", "Air Hujan", "Sumur Gali Terlindung", "Sumur Gali Tidak Terlindung", "Sumur Bor / Pompa Listrik", "Air Isi Ulang (Depot)", "Air Kemasan Bermerek", "Leding / PDAM"])
                 mck_s = st.selectbox("MCK", ["Berbagi Pakai", "Kepemilikan Sendiri Diluar", "Kepemilikan Sendiri Didalam"])
-                jarak_s = st.number_input("Jarak Pusat Kota (KM)", min_value=1.0, max_value=60.0, value=float(me.get("jarak_pusat_kota") or 10.0), step=0.5)
+                jarak_s = st.number_input("Jarak Pusat Kota (KM)", min_value=1.0, max_value=60.0, value=float(me.get("jarak_pusat_kota_km") or 10.0), step=0.5)
 
             btn_simpan_mhs = st.form_submit_button("💾 Simpan Data & Hitung Kelayakan FDSS Secara Real-Time", use_container_width=True)
 
@@ -644,7 +810,7 @@ elif selected_portal == "🎓 Portal Calon Pendaftar KIP":
                     no_pendaftaran, nik, nama_siswa, asal_sekolah, prodi, aktif_dtsen, desil_dtsen,
                     no_kip, no_kks, pekerjaan_ayah, pekerjaan_ibu, penghasilan_ayah, penghasilan_ibu,
                     kepemilikan_rumah, sumber_listrik, luas_tanah, luas_bangunan, sumber_air, mck,
-                    prestasi_siswa, jumlah_tanggungan, jarak_pusat_kota, status_verifikasi, updated_at
+                    prestasi_siswa, jumlah_tanggungan, jarak_pusat_kota_km, status_verifikasi, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Verifikasi', ?)
                 ON CONFLICT(no_pendaftaran) DO UPDATE SET
                     nik=excluded.nik, nama_siswa=excluded.nama_siswa, asal_sekolah=excluded.asal_sekolah,
@@ -655,7 +821,7 @@ elif selected_portal == "🎓 Portal Calon Pendaftar KIP":
                     sumber_listrik=excluded.sumber_listrik, luas_tanah=excluded.luas_tanah,
                     luas_bangunan=excluded.luas_bangunan, sumber_air=excluded.sumber_air, mck=excluded.mck,
                     prestasi_siswa=excluded.prestasi_siswa, jumlah_tanggungan=excluded.jumlah_tanggungan,
-                    jarak_pusat_kota=excluded.jarak_pusat_kota, updated_at=excluded.updated_at
+                    jarak_pusat_kota_km=excluded.jarak_pusat_kota_km, updated_at=excluded.updated_at
             """, (
                 no_pend, nik_s, nama_s, sekolah_s, prodi_s, dtsen_s, desil_s, kip_s, kks_s,
                 pk_ayah, pk_ibu, ph_ayah, ph_ibu, rumah_s, listrik_s, tanah_s, bangunan_s,
@@ -664,11 +830,13 @@ elif selected_portal == "🎓 Portal Calon Pendaftar KIP":
             conn.execute("""
                 INSERT OR REPLACE INTO hasil_evaluasi_fdss (
                     no_pendaftaran, skor_pakar, indeks_fuzzy, kategori_keputusan,
-                    flag_gugur, keterangan, rincian_json, evaluated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    flag_gugur, flag_validasi_data, keterangan, rincian_json, evaluated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 no_pend, res["Skor_Pakar"], res["Indeks_Fuzzy"], res["Kategori_Keputusan"],
-                1 if res["Flag_Gugur"] else 0, res["Keterangan"], json.dumps(res["Detail_Poin"]), now_str
+                1 if res["Flag_Gugur"] else 0,
+                1 if res.get("Flag_Validasi_Data", False) else 0,
+                res["Keterangan"], json.dumps(res["Detail_Poin"]), now_str
             ))
             conn.commit()
             conn.close()
@@ -734,7 +902,7 @@ elif selected_portal == "📋 Portal Operator Seleksi":
         df_all_op = pd.read_sql_query("""
             SELECT p.no_pendaftaran, p.nama_siswa, p.asal_sekolah, p.prodi, p.desil_dtsen,
                   p.status_verifikasi, e.skor_pakar, e.indeks_fuzzy,
-                  e.kategori_keputusan, e.flag_gugur
+                  e.kategori_keputusan, e.flag_gugur, e.flag_validasi_data, e.peringkat_fdss
             FROM calon_pendaftar p
             LEFT JOIN hasil_evaluasi_fdss e
                 ON p.no_pendaftaran = e.no_pendaftaran
@@ -765,13 +933,17 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                 conn.execute("UPDATE calon_pendaftar SET status_verifikasi = ?, catatan_operator = ?, updated_at = ? WHERE no_pendaftaran = ?",
                              (status_v, catatan_v, now_str, pilih_id))
 
-                if status_v == "Terverifikasi" and pd.notna(row_sel["flag_gugur"]) and int(row_sel["flag_gugur"]) == 0:
+                if (status_v == "Terverifikasi" and pd.notna(row_sel["flag_gugur"])
+                    and int(row_sel["flag_gugur"]) == 0
+                    and pd.notna(row_sel["flag_validasi_data"])
+                    and int(row_sel["flag_validasi_data"]) == 0):
 
 
                     # Hitung posisi kandidat berdasarkan urutan FDSS
                     # Hanya kandidat valid dan dari program studi yang sama.
                     df_peringkat = df_all_op[
                         (pd.to_numeric(df_all_op["flag_gugur"], errors="coerce") == 0)
+                        & (pd.to_numeric(df_all_op["flag_validasi_data"], errors="coerce").fillna(1) == 0)
                         & (df_all_op["prodi"] == row_sel["prodi"])
                     ].copy()
 
@@ -824,13 +996,37 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                         baris_kandidat["peringkat_fdss"].iloc[0]
                     )
 
+                    # Peringkat FDSS global: tie ditentukan oleh indeks fuzzy
+                    # dan skor pakar sekaligus, mengikuti Tahap 5.
+                    df_global = df_all_op[
+                        (pd.to_numeric(df_all_op["flag_gugur"], errors="coerce") == 0)
+                        & (pd.to_numeric(df_all_op["flag_validasi_data"], errors="coerce").fillna(1) == 0)
+                    ].copy()
+                    df_global["indeks_fuzzy"] = pd.to_numeric(df_global["indeks_fuzzy"], errors="coerce")
+                    df_global["skor_pakar"] = pd.to_numeric(df_global["skor_pakar"], errors="coerce")
+                    df_global = df_global.dropna(subset=["indeks_fuzzy", "skor_pakar"])
+                    df_global = df_global.sort_values(
+                        by=["indeks_fuzzy", "skor_pakar", "no_pendaftaran"],
+                        ascending=[False, False, True]
+                    ).reset_index(drop=True)
+                    df_global["_posisi"] = range(1, len(df_global) + 1)
+                    df_global["_peringkat_global"] = df_global.groupby(
+                        ["indeks_fuzzy", "skor_pakar"], sort=False
+                    )["_posisi"].transform("min").astype(int)
+                    baris_global = df_global[df_global["no_pendaftaran"] == pilih_id]
+                    if baris_global.empty:
+                        conn.rollback()
+                        conn.close()
+                        st.error("Peringkat global FDSS belum tersedia. Jalankan evaluasi ulang terlebih dahulu.")
+                        st.stop()
+                    peringkat_global = int(baris_global["_peringkat_global"].iloc[0])
 
                     conn.execute("""
                         INSERT OR REPLACE INTO calon_penerima (
                             no_pendaftaran, nama_siswa, prodi, indeks_fuzzy,
                             peringkat_prodi, diverifikasi_oleh, tanggal_nominasi,
-                            status_rekomendasi
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Direkomendasikan')
+                            status_rekomendasi, peringkat_fdss
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Direkomendasikan', ?)
                     """, (
                         pilih_id,
                         row_sel["nama_siswa"],
@@ -838,7 +1034,8 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                         float(row_sel["indeks_fuzzy"]),
                         peringkat_kandidat,
                         st.session_state.username,
-                        now_str
+                        now_str,
+                        peringkat_global
                     ))
 
                 else:
@@ -870,7 +1067,7 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                         no_pendaftaran, nik, nama_siswa, asal_sekolah, prodi, aktif_dtsen, desil_dtsen,
                         no_kip, no_kks, pekerjaan_ayah, pekerjaan_ibu, penghasilan_ayah, penghasilan_ibu,
                         kepemilikan_rumah, sumber_listrik, luas_tanah, luas_bangunan, sumber_air, mck,
-                        prestasi_siswa, jumlah_tanggungan, jarak_pusat_kota, status_verifikasi, updated_at
+                        prestasi_siswa, jumlah_tanggungan, jarak_pusat_kota_km, status_verifikasi, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Verifikasi', ?)
                     ON CONFLICT(no_pendaftaran) DO UPDATE SET
                         nik=excluded.nik, nama_siswa=excluded.nama_siswa, asal_sekolah=excluded.asal_sekolah,
@@ -881,7 +1078,7 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                         sumber_listrik=excluded.sumber_listrik, luas_tanah=excluded.luas_tanah,
                         luas_bangunan=excluded.luas_bangunan, sumber_air=excluded.sumber_air, mck=excluded.mck,
                         prestasi_siswa=excluded.prestasi_siswa, jumlah_tanggungan=excluded.jumlah_tanggungan,
-                        jarak_pusat_kota=excluded.jarak_pusat_kota, updated_at=excluded.updated_at
+                        jarak_pusat_kota_km=excluded.jarak_pusat_kota_km, updated_at=excluded.updated_at
                 """, (
                     no_p, str(r.get("NIK", "-")), str(r.get("Nama Siswa", "-")), str(r.get("Asal Sekolah", "-")),
                     str(r.get("Pilihan Prodi 1", "-")), str(r.get("Aktif DTSEN", "-")), str(r.get("Desil DTSEN", "-")),
@@ -895,11 +1092,13 @@ elif selected_portal == "📋 Portal Operator Seleksi":
                 cur.execute("""
                     INSERT OR REPLACE INTO hasil_evaluasi_fdss (
                         no_pendaftaran, skor_pakar, indeks_fuzzy, kategori_keputusan,
-                        flag_gugur, keterangan, rincian_json, evaluated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        flag_gugur, flag_validasi_data, keterangan, rincian_json, evaluated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     no_p, res["Skor_Pakar"], res["Indeks_Fuzzy"], res["Kategori_Keputusan"],
-                    1 if res["Flag_Gugur"] else 0, res["Keterangan"], json.dumps(res["Detail_Poin"]), now_str
+                    1 if res["Flag_Gugur"] else 0,
+                    1 if res.get("Flag_Validasi_Data", False) else 0,
+                    res["Keterangan"], json.dumps(res["Detail_Poin"]), now_str
                 ))
             conn.commit()
             conn.close()
@@ -1079,78 +1278,32 @@ elif selected_portal == "🛡️ Portal Administrator":
                     }
 
                     cfg.setdefault("fuzzy_membership", {})
-                    cfg["fuzzy_membership"].setdefault("ambang_kategori", {})
 
-                    cfg["fuzzy_membership"]["ambang_kategori"].update({
+                    cfg["fuzzy_membership"].update({
                         "sangat_layak_min": f_sl,
                         "layak_min": f_l,
                         "dipertimbangkan_min": f_d
                     })
 
-
-                    cfg["last_updated"] = datetime.now().strftime(
+                    cfg.setdefault("identitas_sistem", {})["terakhir_diperbarui"] = datetime.now().strftime(
                         "%Y-%m-%d %H:%M:%S"
                     )
+                    cfg["last_updated"] = cfg["identitas_sistem"]["terakhir_diperbarui"]
 
-                    # Backup database dan konfigurasi sebelum update.
-                    import shutil
-
-                    UPDATE_DIR = os.path.abspath(
-                        os.path.join(
-                            os.path.dirname(DB_FILE),
-                            "..",
-                            "05_SISTEM_UPDATE_AMAN"
-                        )
-                    )
-
-                    BACKUP_DIR = os.path.join(
-                        UPDATE_DIR,
-                        "backup_otomatis"
-                    )
-
-                    os.makedirs(BACKUP_DIR, exist_ok=True)
-
-                    waktu_backup = datetime.now().strftime("%Y%m%d_%H%M%S")
-
-                    backup_name = (
-                        "Backup_Sebelum_Update_"
-                        + waktu_backup + ".db"
-                    )
-
-                    backup_path = os.path.join(
-                        BACKUP_DIR,
-                        backup_name
-                    )
-
+                    # Backup database sebelum aturan baru diterapkan.
+                    os.makedirs(os.path.join(os.path.dirname(DB_FILE), "..", "05_SISTEM_UPDATE_AMAN", "backup_otomatis"), exist_ok=True)
+                    backup_name = "Backup_Sebelum_Update_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".db"
+                    backup_path = os.path.join(os.path.dirname(DB_FILE), "..", "05_SISTEM_UPDATE_AMAN", "backup_otomatis", backup_name)
                     if os.path.exists(DB_FILE):
                         src_conn = sqlite3.connect(DB_FILE)
                         dst_conn = sqlite3.connect(backup_path)
+                        src_conn.backup(dst_conn)
+                        dst_conn.close()
+                        src_conn.close()
 
-                        try:
-                            src_conn.backup(dst_conn)
-                            hasil_integritas = dst_conn.execute(
-                                "PRAGMA integrity_check"
-                            ).fetchone()[0]
-
-                            if hasil_integritas != "ok":
-                                raise RuntimeError(
-                                    "Backup database tidak lolos integrity check."
-                                )
-                        finally:
-                            dst_conn.close()
-                            src_conn.close()
-
-                    # Cadangkan konfigurasi lama sebelum ditimpa.
-                    if os.path.exists(CONFIG_FILE):
-                        config_backup = os.path.join(
-                            BACKUP_DIR,
-                            "rules_config_sebelum_update_"
-                            + waktu_backup + ".json"
-                        )
-                        shutil.copy2(CONFIG_FILE, config_backup)
-
-                    versi_lama = str(cfg.get("version", cfg.get("identitas_sistem", {}).get("version", "tidak diketahui")))
-                    cfg["last_updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    versi_lama = str(cfg.get("identitas_sistem", {}).get("versi", "tidak diketahui"))
+                    cfg.setdefault("identitas_sistem", {})["terakhir_diperbarui"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    cfg["last_updated"] = cfg["identitas_sistem"]["terakhir_diperbarui"]
                     konfigurasi_json = json.dumps(cfg, ensure_ascii=False, sort_keys=True)
                     hash_konfigurasi = hashlib.sha256(konfigurasi_json.encode("utf-8")).hexdigest()
 
@@ -1190,13 +1343,14 @@ elif selected_portal == "🛡️ Portal Administrator":
                             conn.execute("""
                                 INSERT INTO hasil_evaluasi_fdss (
                                     no_pendaftaran, skor_pakar, indeks_fuzzy, kategori_keputusan,
-                                    flag_gugur, keterangan, rincian_json, evaluated_at
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                    flag_gugur, flag_validasi_data, keterangan, rincian_json, evaluated_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                                 ON CONFLICT(no_pendaftaran) DO UPDATE SET
                                     skor_pakar=excluded.skor_pakar,
                                     indeks_fuzzy=excluded.indeks_fuzzy,
                                     kategori_keputusan=excluded.kategori_keputusan,
                                     flag_gugur=excluded.flag_gugur,
+                                    flag_validasi_data=excluded.flag_validasi_data,
                                     keterangan=excluded.keterangan,
                                     rincian_json=excluded.rincian_json,
                                     evaluated_at=excluded.evaluated_at
@@ -1206,16 +1360,66 @@ elif selected_portal == "🛡️ Portal Administrator":
                                 res["Indeks_Fuzzy"],
                                 res["Kategori_Keputusan"],
                                 1 if res["Flag_Gugur"] else 0,
+                                1 if res.get("Flag_Validasi_Data", False) else 0,
                                 res["Keterangan"],
                                 json.dumps(res["Detail_Poin"]),
-                                cfg["last_updated"]
+                                cfg.get("last_updated", cfg.get("identitas_sistem", {}).get("terakhir_diperbarui", datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
                             ))
 
-                                                # ==================================================
+                        # Perbarui peringkat FDSS global sesuai Tahap 4/5:
+                        # indeks fuzzy DESC, skor pakar DESC, nomor pendaftaran ASC.
+                        conn.execute("""
+                            UPDATE hasil_evaluasi_fdss
+                            SET peringkat_fdss = 0
+                            WHERE COALESCE(flag_gugur, 1) = 1
+                               OR COALESCE(flag_validasi_data, 1) = 1
+                        """)
+                        df_rank_global = pd.read_sql_query("""
+                            SELECT no_pendaftaran, indeks_fuzzy, skor_pakar
+                            FROM hasil_evaluasi_fdss
+                            WHERE COALESCE(flag_gugur, 1) = 0
+                              AND COALESCE(flag_validasi_data, 1) = 0
+                              AND indeks_fuzzy IS NOT NULL
+                              AND skor_pakar IS NOT NULL
+                        """, conn)
+                        if not df_rank_global.empty:
+                            df_rank_global["indeks_fuzzy"] = pd.to_numeric(df_rank_global["indeks_fuzzy"], errors="coerce")
+                            df_rank_global["skor_pakar"] = pd.to_numeric(df_rank_global["skor_pakar"], errors="coerce")
+                            df_rank_global = df_rank_global.dropna(subset=["indeks_fuzzy", "skor_pakar"])
+                            df_rank_global = df_rank_global.sort_values(
+                                by=["indeks_fuzzy", "skor_pakar", "no_pendaftaran"],
+                                ascending=[False, False, True]
+                            ).reset_index(drop=True)
+                            df_rank_global["_posisi"] = range(1, len(df_rank_global) + 1)
+                            df_rank_global["peringkat_fdss"] = df_rank_global.groupby(
+                                ["indeks_fuzzy", "skor_pakar"], sort=False
+                            )["_posisi"].transform("min").astype(int)
+                            for _, item_rank in df_rank_global.iterrows():
+                                conn.execute(
+                                    "UPDATE hasil_evaluasi_fdss SET peringkat_fdss = ? WHERE no_pendaftaran = ?",
+                                    (int(item_rank["peringkat_fdss"]), item_rank["no_pendaftaran"])
+                                )
+
+                        # ==================================================
                         # SINKRONISASI HASIL BATCH RE-EVALUATION
                         # DENGAN TABEL CALON_PENERIMA
                         # ==================================================
 
+                        # Hapus nominasi yang tidak lagi memenuhi syarat.
+                        conn.execute("""
+                            DELETE FROM calon_penerima
+                            WHERE no_pendaftaran NOT IN (
+                                SELECT p.no_pendaftaran
+                                FROM calon_pendaftar p
+                                INNER JOIN hasil_evaluasi_fdss e
+                                    ON p.no_pendaftaran = e.no_pendaftaran
+                                WHERE p.status_verifikasi = 'Terverifikasi'
+                                  AND COALESCE(e.flag_gugur, 1) = 0
+                                  AND COALESCE(e.flag_validasi_data, 1) = 0
+                                  AND e.indeks_fuzzy IS NOT NULL
+                                  AND e.skor_pakar IS NOT NULL
+                            )
+                        """)
 
                         # Ambil nominasi yang masih valid.
                         df_nom_re = pd.read_sql_query("""
@@ -1223,7 +1427,8 @@ elif selected_portal == "🛡️ Portal Administrator":
                                 c.no_pendaftaran,
                                 c.prodi,
                                 e.indeks_fuzzy,
-                                e.skor_pakar
+                                e.skor_pakar,
+                                e.peringkat_fdss
                             FROM calon_penerima c
                             INNER JOIN calon_pendaftar p
                                 ON c.no_pendaftaran = p.no_pendaftaran
@@ -1231,6 +1436,7 @@ elif selected_portal == "🛡️ Portal Administrator":
                                 ON c.no_pendaftaran = e.no_pendaftaran
                             WHERE p.status_verifikasi = 'Terverifikasi'
                               AND COALESCE(e.flag_gugur, 1) = 0
+                              AND COALESCE(e.flag_validasi_data, 1) = 0
                         """, conn)
 
                         # Perbarui nilai dan peringkat per program studi.
@@ -1261,19 +1467,12 @@ elif selected_portal == "🛡️ Portal Administrator":
                                     ascending=[False, False, True]
                                 ).copy()
 
-                                # Peringkat berdasarkan dua kriteria:
-                                # Indeks_Fuzzy DESC, Skor_Pakar DESC.
-                                # Pendaftaran digunakan sebagai urutan deterministik.
-                                grup["_posisi_urut"] = range(
-                                    1, len(grup) + 1
-                                )
-
                                 grup["peringkat_baru"] = (
-                                    grup.groupby(
-                                        ["indeks_fuzzy", "skor_pakar"],
-                                        sort=False
-                                    )["_posisi_urut"]
-                                    .transform("min")
+                                    grup["indeks_fuzzy"]
+                                    .rank(
+                                        method="min",
+                                        ascending=False
+                                    )
                                     .astype(int)
                                 )
 
@@ -1281,11 +1480,13 @@ elif selected_portal == "🛡️ Portal Administrator":
                                     conn.execute("""
                                         UPDATE calon_penerima
                                         SET indeks_fuzzy = ?,
-                                            peringkat_prodi = ?
+                                            peringkat_prodi = ?,
+                                            peringkat_fdss = ?
                                         WHERE no_pendaftaran = ?
                                     """, (
                                         float(kandidat["indeks_fuzzy"]),
                                         int(kandidat["peringkat_baru"]),
+                                        int(kandidat["peringkat_fdss"]),
                                         kandidat["no_pendaftaran"]
                                     ))
 
@@ -1295,8 +1496,8 @@ elif selected_portal == "🛡️ Portal Administrator":
                                 hash_konfigurasi, keterangan
                             ) VALUES (?, ?, ?, ?, ?, ?)
                         """, (
-                            cfg["last_updated"], st.session_state.username, versi_lama,
-                            str(cfg.get("version", cfg.get("identitas_sistem", {}).get("version", "4.1.0-UAS-FDSS"))),
+                            cfg.get("last_updated", cfg.get("identitas_sistem", {}).get("terakhir_diperbarui", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))), st.session_state.username, versi_lama,
+                            str(cfg.get("identitas_sistem", {}).get("versi", "4.1.0-UAS-FDSS")),
                             hash_konfigurasi, "Kalibrasi bobot dan evaluasi ulang seluruh pendaftar"
                         ))
                         conn.commit()

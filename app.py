@@ -472,9 +472,35 @@ if selected_portal == "🌐 Publikasi Umum & Analitik Data":
         if df_final_pub.empty:
             st.info("Pengumuman penetapan final SK Rektor belum dipublikasikan oleh Administrator.")
         else:
-            df_tampil_sk = df_final_pub[["nomor_sk", "no_pendaftaran", "nama_siswa", "asal_sekolah", "prodi", "indeks_fuzzy", "status_penetapan", "tanggal_penetapan"]].copy()
+            df_tampil_sk = df_final_pub[
+                ["nomor_sk", "no_pendaftaran", "nama_siswa", "asal_sekolah",
+                 "prodi", "indeks_fuzzy", "status_penetapan", "tanggal_penetapan"]
+            ].copy()
+
             df_tampil_sk.insert(0, "No", range(1, len(df_tampil_sk) + 1))
-            st.dataframe(df_tampil_sk, use_container_width=True, hide_index=True)
+
+            df_tampil_sk.rename(columns={
+                "nomor_sk": "Nomor SK",
+                "no_pendaftaran": "Nomor Pendaftaran",
+                "nama_siswa": "Nama Siswa",
+                "asal_sekolah": "Asal Sekolah",
+                "prodi": "Program Studi",
+                "indeks_fuzzy": "Indeks Fuzzy",
+                "status_penetapan": "Status Penetapan",
+                "tanggal_penetapan": "Tanggal Penetapan"
+            }, inplace=True)
+
+            st.dataframe(
+                df_tampil_sk,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Indeks Fuzzy": st.column_config.NumberColumn(
+                        "Indeks Fuzzy",
+                        format="%.4f"
+                    )
+                }
+            )
 
     with tab_grafik:
         if not df_pendaftar_pub.empty:
